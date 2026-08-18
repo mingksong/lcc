@@ -75,6 +75,10 @@ struct Cli {
     #[arg(long, global = true, value_name = "workspace|project")]
     group_by: Option<String>,
 
+    /// N초마다 표를 다시 그림. 정수 ≥1. 기본 명령 아님
+    #[arg(long, global = true, value_name = "N", allow_hyphen_values = true)]
+    watch: Option<String>,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -89,7 +93,7 @@ enum Commands {
     Monthly,
     /// 소스 경로·파일 수 (전체 파싱 없음)
     Doctor,
-    /// Claude 5시간 창 스냅샷 (루프 없음)
+    /// Claude 5시간 창 스냅샷
     Blocks,
 }
 
@@ -98,14 +102,56 @@ fn main() -> Result<()> {
     lcc::adapters::set_progress(cli.progress || !cli.json);
     lcc::compact::set_no_color(cli.no_color);
     lcc::adapters::cursor::set_cursor_csv(cli.cursor_csv.clone());
+    if cli.watch.is_some() && cli.json {
+        eprintln!("lcc: --json --watch is not supported");
+        std::process::exit(2);
+    }
     if matches!(cli.command, Some(Commands::Doctor)) {
+        if cli.watch.is_some() {
+            eprintln!("lcc: --watch is only for daily, weekly, monthly, blocks");
+            std::process::exit(2);
+        }
         let probes = lcc::adapters::probe::probe_all();
         print!("{}", lcc::adapters::probe::format_doctor(&probes));
         print!("  장부 {}일\n", lcc::adapters::ledger_day_count());
         return Ok(());
     }
+    match cli.watch.as_deref() {
+        Some(raw) => run_watch(&cli, parse_watch_secs(raw)),
+        None => {
+            print!("{}", paint(&cli)?);
+            Ok(())
+        }
+    }
+}
+
+fn parse_watch_secs(raw: &str) -> u64 {
+    match raw.trim().parse::<i64>() {
+        Ok(n) if n >= 1 => n as u64,
+        _ => {
+            eprintln!("lcc: --watch wants an integer ≥ 1 (seconds), got {raw}");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn run_watch(cli: &Cli, secs: u64) -> Result<()> {
+    use std::io::{self, IsTerminal, Write};
+    let tty = io::stdout().is_terminal();
+    loop {
+        let frame = paint(cli)?;
+        if tty {
+            print!("\x1b[H\x1b[2J");
+        }
+        print!("{frame}");
+        io::stdout().flush()?;
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+    }
+}
+
+fn paint(cli: &Cli) -> Result<String> {
     if matches!(cli.command, Some(Commands::Blocks)) {
-        return run_blocks(&cli);
+        return paint_blocks(cli);
     }
     let period = match cli.command {
         None | Some(Commands::Daily) => Period::Daily,
@@ -113,7 +159,7 @@ fn main() -> Result<()> {
         Some(Commands::Monthly) => Period::Monthly,
         Some(Commands::Doctor) | Some(Commands::Blocks) => unreachable!(),
     };
-    let filter = filter_from_cli(&cli)?;
+    let filter = filter_from_cli(cli)?;
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
     let tz = resolve_timezone(cli.timezone.as_deref(), cfg.display.timezone.as_deref());
     lcc::adapters::set_display_tz(tz);
@@ -130,17 +176,15 @@ fn main() -> Result<()> {
         lcc::adapters::load_live().context("read local Claude/Codex/OpenCode/Grok logs")?
     };
     let today = tz.today();
-    let out = if cli.json {
-        report::render_json(&cfg, &fx, period, &filter, today)?
+    if cli.json {
+        report::render_json(&cfg, &fx, period, &filter, today)
     } else {
         let style = lcc::render::Style::detect(cli.compact);
-        report::render_with(&cfg, &fx, period, header.as_deref(), &filter, today, style)?
-    };
-    print!("{out}");
-    Ok(())
+        report::render_with(&cfg, &fx, period, header.as_deref(), &filter, today, style)
+    }
 }
 
-fn run_blocks(cli: &Cli) -> Result<()> {
+fn paint_blocks(cli: &Cli) -> Result<String> {
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
     let tz = resolve_timezone(cli.timezone.as_deref(), cfg.display.timezone.as_deref());
     lcc::adapters::set_display_tz(tz);
@@ -153,12 +197,11 @@ fn run_blocks(cli: &Cli) -> Result<()> {
     };
     let blocks = lcc::blocks::filter_since(blocks, since, tz);
     if cli.json {
-        print!("{}", lcc::blocks::render_json(&blocks));
+        Ok(lcc::blocks::render_json(&blocks))
     } else {
         let style = lcc::render::Style::detect(cli.compact);
-        print!("{}", lcc::blocks::render_table(&blocks, style, tz));
+        Ok(lcc::blocks::render_table(&blocks, style, tz))
     }
-    Ok(())
 }
 
 fn resolve_timezone(cli: Option<&str>, cfg: Option<&str>) -> DisplayTz {

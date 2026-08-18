@@ -106,7 +106,7 @@ fn default_command_is_not_blocks() {
 }
 
 #[test]
-fn help_has_no_watch() {
+fn help_has_watch() {
     let out = run(&["blocks", "--help"]);
     assert!(out.status.success());
     let text = format!(
@@ -115,12 +115,12 @@ fn help_has_no_watch() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(text.contains("5시간"));
-    assert!(!text.to_ascii_lowercase().contains("watch"));
+    assert!(text.to_ascii_lowercase().contains("watch"));
 }
 
 #[test]
-fn watch_flag_rejected() {
-    let out = run(&["blocks", "--watch", "2"]);
+fn watch_zero_rejected() {
+    let out = run(&["blocks", "--watch", "0"]);
     assert!(!out.status.success());
     let code = out.status.code().unwrap_or(0);
     assert_eq!(code, 2);
