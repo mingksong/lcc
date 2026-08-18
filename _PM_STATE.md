@@ -30,7 +30,8 @@
 - 워커 탭 전부 닫음. 게이트 해소 (Rust / Cursor API / DEV-1).
 - 정본 산출: `_planning/reports/0{0..5}_*.md`
 - CLI 대시보드: `daily`/`weekly`/`monthly`. 본화면=모델별 토큰+캐시히트. 구독=본전 화살표.
-- 다음: DEV-2 어댑터 (지금 숫자는 fixtures/month.json).
+- 초기 커밋 `e76589b`.
+- UX 리서치 2안 진행: terra → `ux-terra.md`, sonnet → `ux-sonnet.md`.
 
 ## 에이전트 명부
 
