@@ -1,9 +1,10 @@
-//! Live local readers. Claude JSONL, Codex JSONL, OpenCode SQLite.
-//! No network. Cursor is still empty here.
+//! Live local readers. Claude JSONL, Codex JSONL, OpenCode SQLite, Grok JSONL,
+//! Cursor usage CSV. No network.
 
 mod cache;
 mod claude;
 mod codex;
+pub mod cursor;
 mod grok;
 mod ledger;
 mod opencode;
@@ -161,6 +162,11 @@ pub fn load_live() -> anyhow::Result<Fixture> {
     ev.extend(grok::scan(&stats));
     note(&format!("  Grok {}줄", ev.len() - before));
 
+    note("Cursor CSV 읽는 중…");
+    let before = ev.len();
+    ev.extend(cursor::scan(&stats));
+    note(&format!("  Cursor {}줄", ev.len() - before));
+
     for p in probe::probe_all() {
         if p.kind == probe::ProbeKind::Missing {
             stats.record(cache::Fate::Skipped);
@@ -185,7 +191,7 @@ pub fn ledger_day_count() -> usize {
     ledger::stored_day_count()
 }
 
-fn to_fixture(events: Vec<RawUse>) -> Fixture {
+pub(crate) fn to_fixture(events: Vec<RawUse>) -> Fixture {
     let mut acc: BTreeMap<(String, Source, String), TokenBucket> = BTreeMap::new();
     for e in events {
         acc.entry((e.date, e.source, e.model))

@@ -64,10 +64,11 @@ impl Source {
         Source::Opencode,
     ];
 
-    /// Local readers we actually scan. Cursor still has no local ledger.
-    pub const LIVE: [Source; 4] = [
+    /// Local readers we actually scan. Cursor is CSV-only (empty if no file).
+    pub const LIVE: [Source; 5] = [
         Source::ClaudeCode,
         Source::Codex,
+        Source::Cursor,
         Source::Opencode,
         Source::Grok,
     ];
@@ -92,7 +93,7 @@ impl Source {
         }
     }
 
-    /// 구독·로그가 붙는 제조사/제품. Cursor 경유분은 로컬 장부가 없어 여기 안 잡힘.
+    /// 구독·로그가 붙는 제조사/제품. Cursor는 CSV가 있을 때만 토큰 행이 생김.
     pub fn vendor(self) -> &'static str {
         match self {
             Source::ClaudeCode => "Anthropic",

@@ -45,7 +45,8 @@
 - W3-5 **PASS** (`task_b64e54f263f7`, 탭 닫음). `53_W3_5.md`. 기본 화면 불변. `--breakdown`만 `└─`. 테스트 82 ok.
 - W3-6·W3-7 **PASS** (`task_911c27f22fb6`, 탭 닫음). `54_W3_6.md`. `--compact`/폭<100 열 드롭. 비tty 플레인. 테스트 97 ok. **W3 닫힘.**
 - W4-1 **PASS** (`task_4abb901aacde`, 탭 닫음). `60_W4_1.md`. 삭제된 날 유지, 남은 날은 라이브. 이중합산 테스트 잠금. 테스트 101 ok.
-- 다음 착수: W4-2 Cursor CSV. D16 쇼케이스 품질.
+- W4-2 **PASS** (`task_588168e1a250`, 탭 닫음). `61_W4_2.md`. CSV 있으면 Cursor 1.5M/25.875$, 없으면 빈 칸. HTTP 0. Cost 컬럼 무시. 테스트 110 ok.
+- 다음 착수: W4-3 `--group-by workspace`.
 - W5: 일/주/월 메뉴가 표·버킷까지 각자 맞게. 지금은 일간을 골라도 월간처럼 이어짐. **지금 구현 안 함.**
 
 ## 에이전트 명부
@@ -68,6 +69,7 @@
 | W3-5 | grok high | PASS · `53_W3_5.md` · 탭 닫음 |
 | W3-6 | grok high | PASS · `54_W3_6.md` · 탭 닫음 |
 | W4-1 | grok high | PASS · `60_W4_1.md` · 탭 닫음 |
+| W4-2 | grok high | PASS · `61_W4_2.md` · 탭 닫음 |
 
 배정 근거: D5+D14. 단순=medium, 고차원=high, 코드분석/RE=xhigh. 전부 grok-4.6.
 DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포에서 **적용하지 않음**.
@@ -142,6 +144,6 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 
 ## 다음 할 일
 
-1. **지금** W4-2 Cursor CSV (`CURSOR_CSV` / 사용자 파일)
-2. W4-3 workspace → W4-4 blocks → W4-5 watch → W4-6 본전 바
+1. **지금** W4-3 `--group-by workspace`
+2. W4-4 blocks → W4-5 watch → W4-6 본전 바
 3. **그다음 W5 refine** — 일/주/월 화면 (D15, 지금 구현 금지)

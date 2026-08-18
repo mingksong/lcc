@@ -65,13 +65,33 @@ pub fn probe_all() -> Vec<SourceProbe> {
             }),
             "updates.jsonl",
         ),
-        SourceProbe {
-            source: Source::Cursor,
-            kind: ProbeKind::Missing,
-            files: 0,
-            hint: "로컬 장부 없음 · CURSOR_CSV 또는 lcc cursor-sync (W4-2)".into(),
-        },
+        probe_cursor(),
     ]
+}
+
+fn probe_cursor() -> SourceProbe {
+    let paths = super::cursor::discover_paths();
+    let existing: Vec<_> = paths.iter().filter(|p| p.is_file()).cloned().collect();
+    if !existing.is_empty() {
+        return SourceProbe {
+            source: Source::Cursor,
+            kind: ProbeKind::Ok,
+            files: existing.len(),
+            hint: existing[0].display().to_string(),
+        };
+    }
+    let hint = paths
+        .first()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| {
+            "--cursor-csv / CURSOR_CSV / ~/.config/tokscale/cursor-cache/usage*.csv".into()
+        });
+    SourceProbe {
+        source: Source::Cursor,
+        kind: ProbeKind::Missing,
+        files: 0,
+        hint,
+    }
 }
 
 fn dirs_home() -> Option<PathBuf> {

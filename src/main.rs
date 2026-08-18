@@ -35,7 +35,7 @@ struct Cli {
     #[arg(long, global = true, value_name = "7d|30d")]
     last: Option<String>,
 
-    /// 제조사 하나만. anthropic|openai|xai|opencode|grok
+    /// 제조사 하나만. anthropic|openai|cursor|xai|opencode|grok
     #[arg(long, global = true, value_name = "NAME")]
     source: Option<String>,
 
@@ -67,6 +67,10 @@ struct Cli {
     #[arg(long, global = true)]
     no_color: bool,
 
+    /// Cursor usage CSV. 없으면 `CURSOR_CSV`, 그다음 tokscale 캐시
+    #[arg(long, global = true, value_name = "PATH")]
+    cursor_csv: Option<PathBuf>,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -87,6 +91,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     lcc::adapters::set_progress(cli.progress || !cli.json);
     lcc::compact::set_no_color(cli.no_color);
+    lcc::adapters::cursor::set_cursor_csv(cli.cursor_csv.clone());
     if matches!(cli.command, Some(Commands::Doctor)) {
         let probes = lcc::adapters::probe::probe_all();
         print!("{}", lcc::adapters::probe::format_doctor(&probes));
@@ -165,7 +170,7 @@ fn merge_sources(source: Option<&str>, vendor: Option<&str>) -> Result<Option<Ve
             }
             Err(bad) => {
                 eprintln!(
-                    "lcc: unknown source `{bad}`. use anthropic, openai, xai, opencode, grok"
+                    "lcc: unknown source `{bad}`. use anthropic, openai, cursor, xai, opencode, grok"
                 );
                 std::process::exit(2);
             }

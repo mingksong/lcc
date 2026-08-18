@@ -17,7 +17,7 @@
   - **기간 맞춤 화면은 W5.** 지금은 `daily`여도 주/월 칸이 이어질 수 있음 (사용자 2026-08-18)
 - 캐시히트 배지, k/M/B, B 강조색
 - stderr 스캔 단계 문구
-- Cursor는 로컬 장부 없음 → 빈 칸
+- Cursor: 사용자 CSV/`CURSOR_CSV`/tokscale 캐시가 있으면 제조사 행. 없으면 빈 칸
 
 ---
 
@@ -77,7 +77,7 @@
 | ID | 할 일 | 완료 |
 | --- | --- | --- |
 | W4-1 | 영속 집계 캐시 (`~/.cache/lcc/` 또는 XDG). 원본 삭제돼도 지난 날 합계 유지 | **됨** `_planning/reports/60_W4_1.md` — 삭제된 날 input 유지, 남은 날은 라이브 |
-| W4-2 | Cursor: 공식 usage CSV sync (BRIEF 예외). 쿠키 금고 없이, 사용자가 준 파일/`CURSOR_CSV` 또는 최소 토큰 | 있으면 제조사 Cursor 행. 없으면 지금처럼 없음 |
+| W4-2 | Cursor: 공식 usage CSV sync (BRIEF 예외). 쿠키 금고 없이, 사용자가 준 파일/`CURSOR_CSV` 또는 최소 토큰 | **됨** `_planning/reports/61_W4_2.md` — 픽스처 CSV → Cursor 행+delta. 없으면 빈 칸+힌트. HTTP 0 |
 | W4-3 | `--group-by workspace` (Claude 프로젝트 슬러그 우선. 다른 소스는 있으면) | 레포별 한 표. 없으면 그 소스만 스킵 |
 | W4-4 | `lcc blocks` — Claude 5h 창 스냅샷(burn/남은 시간). 실시간 루프 없음 | 정적 표 한 장 |
 | W4-5 | `--watch N` — W2 캐시 안정 후에만. 기본 명령 아님 | N초마다 증분만 다시 그림 |
