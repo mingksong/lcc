@@ -71,6 +71,7 @@
 - 워커: `grok --model grok-4.6 --effort <medium\|high\|xhigh> --always-approve --no-subagents`
 - 끝난 워커는 같은 턴에 `--tab` 닫기. 이 총괄 탭·다른 집 탭은 닫지 않음.
 - repo `913e6343-ab72-4199-9bef-d1617c6e017e`. 업스트림 GitHub 포크 안 함 (D2). **이 레포 자체 공개는 W6.**
+- origin `https://github.com/mingksong/lcc.git`. 업로드 identity는 항상 `landor82 <landor82@gmail.com>` (D25).
 - W6 워커: `grok --model grok-4.6 --effort high --always-approve --no-subagents` + `dispatch --inject`. host=grok이지만 D14가 충돌칸을 덮어씀.
 
 ## Ledger
@@ -103,7 +104,7 @@
 | D22 | 낯선 사람 설치 = `curl -fsSL …/releases/latest/download/install.sh \| sh`. rustc 없음. crates.io 없음 | W6-0 | `80_W6_0.md` |
 | D23 | 푸시 전 `example.lcc.toml` 일반화 (`accounts=1`, 9/13 주석 삭제). 바이너리 기본값이 개인 구독이면 안 됨 | W6-SEC | `81_W6_SEC.md` |
 | D24 | 루트 `_PM_STATE.md` FACTS 구독 포트폴리오 줄은 푸시 전 치환. `_planning/` 안 구독 표는 D21로 유지 | W6-SEC + 사용자 | 이 파일 FACTS |
-| D25 | 공개 git author = `mingksong <176466545+mingksong@users.noreply.github.com>`. 히스토리 재작성은 W6-5 | 사용자 Q10 | `gh api user` id=176466545 |
+| D25 | 업로드 git identity는 항상 `landor82 <landor82@gmail.com>`. noreply 금지 | 사용자 2026-08-18 | 이 파일 |
 | D26 | GitHub 레포 = `mingksong/lcc` public | 사용자 Q6 | 이 파일 |
 
 ### OPEN
@@ -111,7 +112,7 @@
 | id | 질문 | 담당 | 상태 |
 | --- | --- | --- | --- |
 | Q6 | `mingksong/lcc` public | 사용자 | 잠김 |
-| Q10 | author 재작성. 공개 id = `mingksong <176466545+mingksong@users.noreply.github.com>` | 사용자 | 잠김 · W6-5에서 집행 |
+| Q10 | author = `landor82 <landor82@gmail.com>`. 이미 올린 커밋도 재작성 | 사용자 | 잠김 |
 | Q7 | 대상 OS = macOS + Linux. Windows 백로그 | 사용자 | 잠김 |
 | Q8 | `_planning/` 공개 트리에 남김. README에는 안 띄움 | 사용자 | 잠김 |
 | Q9 | 설치 = GitHub Releases 바이너리 + `install.sh`. cargo-dist/brew 탈락. `cargo install --git`은 개발자 폴백 | W6-0 PASS | 잠김 |
@@ -126,7 +127,7 @@
 | `prices.toml`·`example.lcc.toml`은 `include_str!` | `src/pricing.rs:7` · `src/subscription.rs:10` | high | 예 |
 | 설정 기본 경로 `~/.config/lcc/lcc.toml` | `src/subscription.rs:98-105` | high | 예 |
 | 커밋 트리 SECRET/ENV 0. src에 `/Users/mksong` 0 | `81_W6_SEC.md` · `git grep` | high | 예 |
-| 20커밋 author `MinKoo Song <mksong@mac.lan>` | `git log --format` | high | 예 |
+| 업로드 author는 `landor82 <landor82@gmail.com>` | D25 | high | 예 |
 | tests 161 ok | `cargo test --offline` 2026-08-18 | high | 예 |
 | 구독 플랜 표는 BRIEF. 공개 예제 기본값은 accounts=1 | BRIEF · D23 | high | 예 |
 | 2026-08 lcc/ccusage 토큰 비 < 2. Codex ~1.000. Claude in 0.539 과소 | `30_W1_1.md` | high | 예 |
