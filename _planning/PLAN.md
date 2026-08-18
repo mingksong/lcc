@@ -1,0 +1,120 @@
+# PLAN — lcc 다음 개발
+
+제정: 2026-08-18. 근거: `research/ux-terra.md` + `research/ux-sonnet.md`.  
+사용자 확정: **세션 단위만 백로그**. 나머지 UX 항목은 이 계획이 정본.
+
+충돌 시: BRIEF > 이 파일 > 리서치 원본.
+
+바이너리: `lcc`. 웹/상시 TUI/프록시/리더보드 없음.
+
+---
+
+## 이미 된 것 (다시 만들지 않음)
+
+- 로컬 어댑터: Claude JSONL, Codex JSONL, OpenCode DB, Grok `updates.jsonl`
+- `daily` / `weekly` / `monthly`
+- 제조사별 → 모델별 → 주별(제조사 행) → 구독 본전
+- 캐시히트 배지, k/M/B, B 강조색
+- stderr 스캔 단계 문구
+- Cursor는 로컬 장부 없음 → 빈 칸
+
+---
+
+## 백로그에 남는 것 (이 계획 밖)
+
+| 남기는 것 | 이유 |
+| --- | --- |
+| `lcc session --id` / `--top-sessions` / session group-by | 사용자: 세션 단위는 빼라 |
+| Kilo, Kiro, Hermes, Qwen, Amp… 어댑터 | 제품 범위 밖 |
+| 벤더 쿼터 API (`Session 85% left`) | 쿠키/OAuth. 로컬 원칙과 충돌. 아래 W4-6은 **로컬 본전 바만** |
+| 리더보드, 프록시, 상시 TUI, LLM 요약, 낭비 탐지 | BRIEF 금지 |
+
+---
+
+## 웨이브
+
+의존: **W1 → W2 → (W3 ∥ W4-2부터는 W2 이후)**. W3 안은 병렬 가능. W4-1은 W2 위.
+
+### W1 — 숫자 신뢰
+
+목표: 8월 합계가 `bunx ccusage monthly`의 Claude/Codex/OpenCode/Grok 행과 **자릿수가 비슷**.
+
+| ID | 할 일 | 완료 |
+| --- | --- | --- |
+| W1-1 | Codex: totals가 안 바뀌면 `last_token_usage` 무시(이미 일부). Claude: message.id+requestId max 머지 검증. ccusage 같은 달과 표로 대조 | 소스별 input/cacheR가 ccusage 대비 2배 안 됨. 차이는 문서화 |
+| W1-2 | `lcc doctor` + 리포트 헤더 한 줄. 소스마다 `읽음 n` / `없음 <path>` / `오류 n` | 파일 없는 소스가 전체를 안 죽임. 경로 힌트 |
+| W1-3 | 정가 출처: `가격표` / `원장` / `단가없음`. 지금은 전부 가격표 | 셀 또는 각주 한 줄. 오해 방지 |
+
+### W2 — 스캔이 안 멈추게
+
+목표: 두 번째 `lcc monthly`가 **초 단위**. 첫 실행은 진행이 보임.
+
+| ID | 할 일 | 완료 |
+| --- | --- | --- |
+| W2-1 | 파일별 캐시: path, size, mtime, parser 버전, 줄 offset/요약. 안 바뀐 파일은 재파싱 없음 | 동일 데이터 재실행 ≪ 첫 실행. 캐시 깨지면 전체 재스캔 |
+| W2-2 | 종료 한 줄: `스캔 0.8s · 변경 12 · 재사용 202 · 건너뜀 3` | stderr. `--json`이면 기본 무음 |
+| W2-3 | `--progress` / `--json`이면 진행은 stderr만 | stdout JSON이 안 깨짐 |
+
+### W3 — 보는 법
+
+목표: 지금 표를 **필터·폭·파이프**에 맞게.
+
+| ID | 할 일 | 완료 |
+| --- | --- | --- |
+| W3-1 | `--since` `--until` `--last 7d\|30d` | 창만 바꿈. 기본은 지금과 같음(일간=최근 14일, 월간=그달) |
+| W3-2 | `--source` / `--vendor anthropic,openai,xai,opencode` | 한 제조사만. 구독 줄도 같이 줄어듦 |
+| W3-3 | `--json` — 표와 같은 필드 | cron/시트. 진행은 stderr |
+| W3-4 | 타임존 설정 + 제목에 `Asia/Seoul` | 자정 귀속 고정. 기본은 로컬 |
+| W3-5 | `--breakdown` : 제조사 합계 아래 `└─ opus-5` | 기본 화면은 그대로 |
+| W3-6 | 폭 < 100이면 열 통째 드롭(캐시쓰기→캐시읽기→히트). `--compact`. **숫자는 자르지 않음** | `$12.`가 `$12.45`로 안 보임 |
+| W3-7 | 파이프/비tty면 박스 문자 없이 플레인. `--no-color` | 로그·봇에 붙일 수 있음 |
+
+### W4 — 장부가 남고, 구멍 메움
+
+목표: 상류가 로그를 지워도 월이 비지 않음. Cursor/블록/워크스페이스.
+
+| ID | 할 일 | 완료 |
+| --- | --- | --- |
+| W4-1 | 영속 집계 캐시 (`~/.cache/lcc/` 또는 XDG). 원본 삭제돼도 지난 날 합계 유지 | 30일 지난 Claude 로그를 지워도 그달 초 숫자가 남음 |
+| W4-2 | Cursor: 공식 usage CSV sync (BRIEF 예외). 쿠키 금고 없이, 사용자가 준 파일/`CURSOR_CSV` 또는 최소 토큰 | 있으면 제조사 Cursor 행. 없으면 지금처럼 없음 |
+| W4-3 | `--group-by workspace` (Claude 프로젝트 슬러그 우선. 다른 소스는 있으면) | 레포별 한 표. 없으면 그 소스만 스킵 |
+| W4-4 | `lcc blocks` — Claude 5h 창 스냅샷(burn/남은 시간). 실시간 루프 없음 | 정적 표 한 장 |
+| W4-5 | `--watch N` — W2 캐시 안정 후에만. 기본 명령 아님 | N초마다 증분만 다시 그림 |
+| W4-6 | 구독 줄에 **로컬 본전 바** `정가/월정액 [====----]` | 벤더 API 없음. 이미 있는 두 숫자만 |
+
+---
+
+## 티켓 잘림 (구현 착수 시)
+
+1. W1-1 집계 대조 (픽스처 + 실기기 8월 vs ccusage)
+2. W1-2 doctor
+3. W1-3 정가 출처
+4. W2-1 파일 캐시
+5. W2-2·W2-3 스캔 요약/`--json` 침묵
+6. W3-1·W3-2 기간·소스 필터
+7. W3-3 `--json`
+8. W3-4 타임존
+9. W3-5 `--breakdown`
+10. W3-6·W3-7 반응형·플레인
+11. W4-1 영속 캐시
+12. W4-2 Cursor CSV
+13. W4-3 workspace
+14. W4-4 blocks
+15. W4-5 watch
+16. W4-6 본전 바
+
+---
+
+## 성공 그림 (이 계획이 끝났을 때)
+
+```
+lcc doctor
+lcc monthly --source anthropic --last 30d
+lcc monthly --json
+lcc --compact
+```
+
+- 두 번째 monthly는 수 초 안.
+- doctor가 Grok/Cursor가 왜 비었는지 말함.
+- 좁은 tmux에서 표가 줄바꿈으로 안 깨짐.
+- Claude가 30일 로그를 지워도 이번 달 앞부분이 0이 안 됨.

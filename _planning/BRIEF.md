@@ -8,15 +8,18 @@
 2. 무겁지 않은 **CLI**. 대시보드·리더보드·프록시·계정 관리 불필요.
 3. 토큰 × 모델 단가 = **API 정가 환산 예상 금액**.
 4. 사용자는 **구독제**. 어떤 구독인지 물은 뒤, 구독료 대비 환산액이 얼마나 더/덜인지 표시.
-5. v1 어댑터: **Claude Code, Codex, OpenCode, Cursor**.
-6. 그 외 CLI는 백로그 (구현하지 말고 목록만).
+5. v1 어댑터: **Claude Code, Codex, OpenCode, Grok**. Cursor는 로컬 장부 없음 → CSV sync(예외) 전까지 빈 칸.
+6. Kilo/Kiro/Hermes/Qwen 등 나머지 CLI, **세션 단위 리포트**(`session --id`, top-sessions)는 백로그.
+
+개발 순서 정본: `_planning/PLAN.md` (2026-08-18, UX 리서치 승격. 세션 단위만 백로그에 남김).
 
 ## 하지 않는 것
 
 - 웹 UI / Swift 네이티브 앱 / 글로벌 리더보드
 - 프록시·미들웨어로 트래픽을 가로채 계측
 - 종량제 API 키 과금이 주 경로인 것처럼 설계
-- v1에서 Gemini/Grok/Amp/Droid/OpenClaw 등 구현
+- v1에서 Gemini/Amp/Droid/OpenClaw/Kilo/Kiro 등 구현 (Grok는 구현됨)
+- 세션 단위 리포트 (`lcc session`, top-sessions)
 - 업스트림 전체를 우리 트리에 벤더링해 재배포 (라이선스·중량)
 
 ## 재료 레포 (분석 대상, 본진 아님)
@@ -54,7 +57,7 @@ cli/               # daily / weekly / monthly — 모델별 토큰·캐시히트
 | Codex | $200 | $200 | 예 |
 | Cursor | Ultra | $200 | 예 |
 | OpenCode Go | $10 | $10 | 예 |
-| Grok Superheavy | $300 | $300 | 아니오 (합계 옵션) |
+| Grok Superheavy | $300 | $300 | 예 (`~/.grok/sessions/**/updates.jsonl`) |
 
 현재 합계 $1,110 / 9/13 이후 $910.
 

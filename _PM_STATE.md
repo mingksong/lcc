@@ -15,6 +15,8 @@
 | --- | --- |
 | `_PM_STATE.md` | 진입점 · Ledger · 현재 상태 |
 | `_planning/BRIEF.md` | 제품 헌법 (무엇을 만들지) |
+| `_planning/PLAN.md` | 다음 개발 웨이브 (세션 단위 제외 UX 전부) |
+| `_planning/research/` | UX 리서치 원본 2안 (합치지 않음) |
 | `_planning/RUBRIC.md` | 웨이브 채점기준 |
 | `_planning/orders/` | 발주서 정본 |
 | `vendor/` | 업스트림 클론 (읽기 전용, gitignore) |
@@ -31,7 +33,8 @@
 - 정본 산출: `_planning/reports/0{0..5}_*.md`
 - CLI 대시보드: `daily`/`weekly`/`monthly`. 본화면=모델별 토큰+캐시히트. 구독=본전 화살표.
 - 초기 커밋 `e76589b`.
-- UX 리서치 2안 진행: terra → `ux-terra.md`, sonnet → `ux-sonnet.md`.
+- UX 리서치 2안 완료. 세션 단위만 백로그, 나머지 → `_planning/PLAN.md`.
+- 다음 착수: W1-1 집계 대조 (숫자 신뢰).
 
 ## 에이전트 명부
 
@@ -66,7 +69,7 @@
 | --- | --- | --- | --- |
 | D1 | 제품은 신규 경량 CLI. 업스트림 하나를 포크해 본진으로 쓰지 않음 | 사용자는 “필요한 기능만 붙인 경량”을 원함. 4레포는 재료 | BRIEF |
 | D2 | 분석용으로 `vendor/`에 클론. GitHub 포크 안 함 | 추출이 목적. 사용자 DEV-1 선택으로 확정 | 이 파일 |
-| D3 | v1 소스: Claude Code, Codex, OpenCode, Cursor만 | 사용자 명시. 나머지 백로그 | BRIEF |
+| D3 | v1 소스: Claude Code, Codex, OpenCode, Grok. Cursor는 CSV 전 빈 칸 | 사용자 + 이후 Grok 구현 | BRIEF |
 | D4 | 과금 모델: API 정가 환산 + 구독 대비 델타 | 사용자는 종량제가 아님 | BRIEF |
 | D5 | 모델 배정: grok-4.6 medium/high/xhigh | 사용자 명시 오버라이드 | 사용자 메시지 |
 | D6 | 본진은 ccusage 3어댑터 슬림 재구현. crate 벤더 금지 | 4 RE + synth | `_planning/reports/05_SYNTH.md` §1 |
@@ -76,6 +79,7 @@
 | D10 | 구현 언어 Rust. 바이너리 가칭 `lcc` | 사용자 확정 | 이 파일 |
 | D11 | Cursor v1 = tokscale식 API→CSV sync. 로컬-only의 유일한 예외 | 사용자 확정 | BRIEF |
 | D12 | 업스트림 GitHub 포크 안 함 | 사용자 DEV-1 선택 | 이 파일 |
+| D13 | 세션 단위만 백로그. 리서치 UX 나머지 전부 PLAN 승격 | 사용자 2026-08-18 | PLAN.md |
 
 ### OPEN
 
@@ -111,5 +115,6 @@
 
 ## 다음 할 일
 
-1. DEV-2: CC/Codex/OpenCode 로컬 파서 + Cursor API→CSV
-2. DEV-3: `today` / `daily` / `by-model` 연결
+1. PLAN W1-1 — ccusage 8월과 Claude/Codex 숫자 대조·중복 제거
+2. W1-2 `lcc doctor`
+3. W1-3 정가 출처 → W2 캐시 → W3 필터/json/폭 → W4 영속/Cursor/blocks
