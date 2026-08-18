@@ -41,9 +41,9 @@
 
 | ID | 할 일 | 완료 |
 | --- | --- | --- |
-| W1-1 | Codex: totals가 안 바뀌면 `last_token_usage` 무시(이미 일부). Claude: message.id+requestId max 머지 검증. ccusage 같은 달과 표로 대조 | 소스별 input/cacheR가 ccusage 대비 2배 안 됨. 차이는 문서화 |
-| W1-2 | `lcc doctor` + 리포트 헤더 한 줄. 소스마다 `읽음 n` / `없음 <path>` / `오류 n` | 파일 없는 소스가 전체를 안 죽임. 경로 힌트 |
-| W1-3 | 정가 출처: `가격표` / `원장` / `단가없음`. 지금은 전부 가격표 | 셀 또는 각주 한 줄. 오해 방지 |
+| W1-1 | Codex: totals가 안 바뀌면 `last_token_usage` 무시(이미 일부). Claude: message.id+requestId max 머지 검증. ccusage 같은 달과 표로 대조 | **됨** `_planning/reports/30_W1_1.md` — 네 소스 input/cacheR 비 < 2. Codex 포크 리플레이 픽스 후 ~1.000 |
+| W1-2 | `lcc doctor` + 리포트 헤더 한 줄. 소스마다 `읽음 n` / `없음 <path>` / `오류 n` | **됨** `e8d0ff8` `src/adapters/probe.rs` · `lcc doctor` 실측 2026-08-18 |
+| W1-3 | 정가 출처: `가격표` / `원장` / `단가없음`. 지금은 전부 가격표 | **됨** `e8d0ff8` `src/pricing.rs` PriceOrigin · 각주 `정가 = 가격표` |
 
 ### W2 — 스캔이 안 멈추게
 

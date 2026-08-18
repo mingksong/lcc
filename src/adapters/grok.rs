@@ -24,7 +24,7 @@ pub fn scan() -> Vec<RawUse> {
         .flat_map(|path| {
             let mut out = Vec::new();
             if let Ok(file) = File::open(path) {
-                parse_file(BufReader::new(file), &mut out);
+                parse_reader(BufReader::new(file), &mut out);
             }
             out
         })
@@ -32,7 +32,7 @@ pub fn scan() -> Vec<RawUse> {
     crate::adapters::dedup_by_id(raw)
 }
 
-fn parse_file(reader: BufReader<File>, out: &mut Vec<RawUse>) {
+pub(crate) fn parse_reader<R: BufRead>(reader: R, out: &mut Vec<RawUse>) {
     for line in reader.lines().map_while(Result::ok) {
         if !line.contains("turn_completed") || !line.contains("usage") {
             continue;
@@ -138,6 +138,43 @@ fn unix_to_date(n: i64) -> Option<String> {
                 .format("%Y-%m-%d")
                 .to_string(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn sum(rows: &[RawUse]) -> (u64, u64, u64, u64) {
+        rows.iter().fold((0, 0, 0, 0), |a, r| {
+            (
+                a.0 + r.tokens.input,
+                a.1 + r.tokens.output,
+                a.2 + r.tokens.cache_read,
+                a.3 + r.tokens.cache_write,
+            )
+        })
+    }
+
+    const TURN: &str = r#"{"timestamp":1786887661,"method":"_x.ai/session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"turn_completed","usage":{"inputTokens":354647,"outputTokens":5877,"cachedReadTokens":291456,"cacheCreationTokens":0,"modelUsage":{"grok-4.6-build":{"inputTokens":354647,"outputTokens":5877,"cachedReadTokens":291456,"cacheCreationTokens":0}}}},"_meta":{"eventId":"evt-1","agentTimestampMs":1786887661135}}}"#;
+
+    #[test]
+    fn splits_cache_out_of_input_once() {
+        let mut out = Vec::new();
+        parse_reader(Cursor::new(TURN), &mut out);
+        let out = crate::adapters::dedup_by_id(out);
+        // uncached = 354647-291456 = 63191
+        assert_eq!(sum(&out), (63191, 5877, 291456, 0));
+    }
+
+    #[test]
+    fn duplicate_event_id_does_not_double() {
+        let replay = format!("{TURN}\n{TURN}");
+        let mut out = Vec::new();
+        parse_reader(Cursor::new(replay), &mut out);
+        let out = crate::adapters::dedup_by_id(out);
+        assert_eq!(sum(&out), (63191, 5877, 291456, 0));
     }
 }
 

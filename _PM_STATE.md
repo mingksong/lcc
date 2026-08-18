@@ -27,14 +27,16 @@
 
 ## 현재 상태
 
-- Orca Run `run_d9aecdbe1be2`. git init만 (커밋 없음).
-- 웨이브 0 clone **PASS**. 웨이브 1 4RE **PASS**. 웨이브 2 synth **PASS**.
-- 워커 탭 전부 닫음. 게이트 해소 (Rust / Cursor API / DEV-1).
-- 정본 산출: `_planning/reports/0{0..5}_*.md`
-- CLI 대시보드: `daily`/`weekly`/`monthly`. 본화면=모델별 토큰+캐시히트. 구독=본전 화살표.
-- 초기 커밋 `e76589b`.
-- UX 리서치 2안 완료. 세션 단위만 백로그, 나머지 → `_planning/PLAN.md`.
-- 다음 착수: W1-1 집계 대조 (숫자 신뢰).
+- Orca Run `run_d9aecdbe1be2` (이 탭이 coordinator).
+- 브랜치 `dev/w1-trust` @ `e8d0ff8`. main=`6b99bb7`.
+- 웨이브 0 clone **PASS**. 4RE **PASS**. synth **PASS**. DEV-1 **PASS**. UX 2안 **PASS**.
+- `e8d0ff8`가 W1-2 `lcc doctor` + W1-3 정가 출처를 착륙.
+- W1-1 **PASS** (`task_bcda29e4fd2a`, 워커 탭 닫음). 리포트 `_planning/reports/30_W1_1.md`. `cargo test` 44 ok.
+- 2026-08 비(lcc/ccu): Claude in 0.539 / cacheR 0.949. Codex 0.99985 / 0.99990. OpenCode 0.9995 / 0.9993. Grok 1.000 / 1.000. 전부 < 2.
+- Codex 픽스: 포크 세션이 부모 `token_count` 접두어를 다시 써서 픽스 전 3.59×. `stitch_replay`로 ~1.000.
+- Claude 입력 과소는 sidechain/advisor 미전개. 과대 아님. W2는 이 숫자를 고정한다.
+- 다른 워크트리 `design/w3-output` 는 W3 설계용. 만지지 않음.
+- 다음 착수: W2-1 파일 캐시.
 
 ## 에이전트 명부
 
@@ -47,6 +49,8 @@
 | RE-tracker | grok xhigh | PASS · `03_LLM_TOKEN_TRACKER.md` |
 | RE-tokscale | grok xhigh | PASS · `04_TOKSCALE.md` |
 | synth | grok high | PASS · `05_SYNTH.md` |
+| W1-trust (로컬) | grok | PASS 코드 · `e8d0ff8` (W1-2/W1-3) |
+| W1-1 | grok xhigh | PASS · `30_W1_1.md` · 탭 닫음 |
 
 배정 근거: 사용자 명시 (단순=medium, 고차원=high, 코드분석/RE=xhigh).
 기본 표(DEFAULT-ASSIGNMENT)의 “총괄이 grok이면 grok 자식을 띄우지 마라”를 **사용자 지시로 덮어씀**.
@@ -106,15 +110,17 @@
 | OpenCode Go $10 | 사용자 답 2026-08-18 | high | 예 |
 | Grok Superheavy $300 (v1 어댑터 밖, 본인 사용) | 사용자 답 2026-08-18 | high | 예 |
 | 월 구독 합계 현재 $1110, 9/13 이후 $910 (200+300+200+200+10) | CALC from 위 | high | 예 |
+| `lcc doctor` 2026-08-18: Anthropic 903파일, OpenAI 2530, OpenCode 1, xAI 162, Cursor 없음 | `cargo run -- doctor` | high | 예 |
+| 2026-08 lcc/ccusage 토큰 비 < 2. Codex 픽스 후 ~1.000. Claude in 0.539는 과소 | `_planning/reports/30_W1_1.md` | high | 예 |
 
 ### UNKNOWNS
 
-- 이 머신 `~/.claude` / `~/.codex` / `opencode.db` / `~/.cursor` 실재 여부
 - Cursor 네이티브 로컬 토큰 스키마 (4레포 모두 없음)
 - reasoning ⊂ output 실세션 대조
+- Claude advisor/sidechain을 켜면 입력이 ccusage 305k에 붙는지
 
 ## 다음 할 일
 
-1. PLAN W1-1 — ccusage 8월과 Claude/Codex 숫자 대조·중복 제거
-2. W1-2 `lcc doctor`
-3. W1-3 정가 출처 → W2 캐시 → W3 필터/json/폭 → W4 영속/Cursor/blocks
+1. **지금** W2-1 파일 캐시 (안 바뀐 JSONL/DB는 재파싱 없음)
+2. W2-2·W2-3 스캔 요약 / `--json` 침묵
+3. W3 필터/json/폭 → W4 영속/Cursor/blocks

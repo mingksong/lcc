@@ -326,6 +326,18 @@ pub fn render(
     let vendors = source_rows(fx, win)?;
     let models = model_rows(fx, win)?;
     let buckets = bucket_rows(fx, period, win)?;
+    for (source, tokens, api) in &vendors {
+        crate::adapters::note(&format!(
+            "raw {} {} input={} output={} cache_read={} cache_write={} api={:.6}",
+            win.label(),
+            source.as_str(),
+            tokens.input,
+            tokens.output,
+            tokens.cache_read,
+            tokens.cache_write,
+            api
+        ));
+    }
     let mut out = String::new();
 
     out.push_str(&render::box_title(&[

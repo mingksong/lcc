@@ -88,3 +88,20 @@ fn parse_message(data: &str) -> Option<RawUse> {
         id: v.get("id").and_then(|x| x.as_str()).map(str::to_string),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_tokens_once_and_skips_user() {
+        let assistant = r#"{"id":"m1","role":"assistant","modelID":"kimi-k3","tokens":{"input":100,"output":20,"cache":{"read":40,"write":5}},"time":{"created":1785630021437}}"#;
+        let user = r#"{"id":"m0","role":"user","modelID":"kimi-k3","tokens":{"input":100,"output":20},"time":{"created":1785630021437}}"#;
+        let ev = parse_message(assistant).unwrap();
+        assert_eq!(ev.tokens.input, 100);
+        assert_eq!(ev.tokens.output, 20);
+        assert_eq!(ev.tokens.cache_read, 40);
+        assert_eq!(ev.tokens.cache_write, 5);
+        assert!(parse_message(user).is_none());
+    }
+}

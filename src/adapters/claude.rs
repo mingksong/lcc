@@ -23,7 +23,7 @@ pub fn scan() -> Vec<RawUse> {
         .flat_map(|path| {
             let mut out = Vec::new();
             if let Ok(file) = File::open(path) {
-                parse_file(BufReader::new(file), &mut out);
+                parse_reader(BufReader::new(file), &mut out);
             }
             out
         })
@@ -35,7 +35,8 @@ fn dirs_home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
-fn parse_file(reader: BufReader<File>, out: &mut Vec<RawUse>) {
+/// Parse one JSONL stream. Tests feed vendor fixtures here.
+pub(crate) fn parse_reader<R: BufRead>(reader: R, out: &mut Vec<RawUse>) {
     for line in reader.lines().map_while(Result::ok) {
         if !line.contains("\"usage\"") {
             continue;
@@ -143,4 +144,78 @@ fn cache_write(usage: &Value) -> u64 {
         return 0;
     };
     json_u64(cc, "ephemeral_5m_input_tokens") + json_u64(cc, "ephemeral_1h_input_tokens")
+}
+
+/// Walk a Claude `projects/` tree (vendor fixture or live). Dedup by message.id+requestId.
+#[cfg(test)]
+pub(crate) fn scan_dir(root: &std::path::Path) -> Vec<RawUse> {
+    let mut files = Vec::new();
+    walk_jsonl(root, &mut files);
+    let mut out = Vec::new();
+    for path in files {
+        if let Ok(file) = File::open(path) {
+            parse_reader(BufReader::new(file), &mut out);
+        }
+    }
+    crate::adapters::dedup_by_id(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn sum(rows: &[RawUse]) -> (u64, u64, u64, u64) {
+        rows.iter().fold((0, 0, 0, 0), |a, r| {
+            (
+                a.0 + r.tokens.input,
+                a.1 + r.tokens.output,
+                a.2 + r.tokens.cache_read,
+                a.3 + r.tokens.cache_write,
+            )
+        })
+    }
+
+    // vendor/ccusage/apps/ccusage/test/fixtures/claude (alpha + beta)
+    const VENDOR_CLAUDE: &str = r#"{"timestamp":"2026-01-09T10:00:00.000Z","sessionId":"session-alpha","message":{"role":"assistant","id":"msg-alpha-1","model":"claude-sonnet-4-20250514","usage":{"input_tokens":100,"output_tokens":50,"cache_creation_input_tokens":25,"cache_read_input_tokens":10}},"requestId":"req-alpha-1","costUSD":0.12,"version":"1.0.0"}
+{"timestamp":"2026-01-09T12:30:00.000Z","sessionId":"session-alpha","message":{"role":"assistant","id":"msg-alpha-2","model":"claude-opus-4-20250514","usage":{"input_tokens":200,"output_tokens":75,"cache_creation_input_tokens":50,"cache_read_input_tokens":20,"speed":"fast"}},"requestId":"req-alpha-2","costUSD":0.34,"version":"1.0.0"}
+{"timestamp":"2026-01-10T09:15:00.000Z","sessionId":"session-alpha","message":{"role":"assistant","id":"msg-alpha-3","model":"claude-sonnet-4-20250514","usage":{"input_tokens":300,"output_tokens":125,"cache_creation_input_tokens":0,"cache_read_input_tokens":40}},"requestId":"req-alpha-3","costUSD":0.56,"version":"1.1.0"}
+{"timestamp":"2026-02-03T08:00:00.000Z","sessionId":"session-beta","message":{"role":"assistant","id":"msg-beta-1","model":"claude-haiku-4-5-20251001","usage":{"input_tokens":50,"output_tokens":25,"cache_creation_input_tokens":5,"cache_read_input_tokens":15}},"requestId":"req-beta-1","costUSD":0.03,"version":"1.0.0"}
+{"timestamp":"2026-02-03T11:45:00.000Z","sessionId":"session-beta","message":{"role":"assistant","id":"msg-beta-2","model":"claude-haiku-4-5-20251001","usage":{"input_tokens":80,"output_tokens":35,"cache_creation_input_tokens":10,"cache_read_input_tokens":25}},"requestId":"req-beta-2","costUSD":0.04,"version":"1.0.0"}
+"#;
+
+    #[test]
+    fn vendor_fixture_tokens_match_once() {
+        let mut out = Vec::new();
+        parse_reader(Cursor::new(VENDOR_CLAUDE), &mut out);
+        let out = crate::adapters::dedup_by_id(out);
+        assert_eq!(sum(&out), (730, 310, 110, 90));
+    }
+
+    #[test]
+    fn duplicate_message_request_max_merges_not_sums() {
+        let replay = format!("{VENDOR_CLAUDE}{VENDOR_CLAUDE}");
+        let mut out = Vec::new();
+        parse_reader(Cursor::new(replay), &mut out);
+        let out = crate::adapters::dedup_by_id(out);
+        assert_eq!(sum(&out), (730, 310, 110, 90));
+    }
+
+    #[test]
+    fn vendor_on_disk_matches_inline_when_present() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("vendor/ccusage/apps/ccusage/test/fixtures/claude");
+        if !root.is_dir() {
+            return;
+        }
+        assert_eq!(sum(&scan_dir(&root)), (730, 310, 110, 90));
+    }
+
+    #[test]
+    fn skips_user_and_sidechain() {
+        let line = r#"{"timestamp":"2026-01-09T10:00:00.000Z","type":"user","isSidechain":true,"message":{"id":"msg-x","model":"claude-sonnet-4-20250514","usage":{"input_tokens":999,"output_tokens":999,"cache_read_input_tokens":999}},"requestId":"req-x"}"#;
+        let mut out = Vec::new();
+        parse_reader(Cursor::new(line), &mut out);
+        assert!(out.is_empty());
+    }
 }
