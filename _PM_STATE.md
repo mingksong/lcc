@@ -38,7 +38,8 @@
 - 다른 워크트리 `design/w3-output` 는 W3 설계용. 만지지 않음.
 - W2-1·W2-2 **PASS** (`task_2cf36c44166a`, 탭 닫음). `40_W2_1.md`. 실측 38.27s → 1.55s (재사용 3599). `cargo test` 51 ok.
 - W2-3 `--json` 침묵은 W3-3과 같이.
-- 다음 착수: W3-1·W3-2 기간·소스 필터.
+- W3-1·W3-2 **PASS** (`task_3d44d60674e5`, 탭 닫음). `50_W3_1.md`. 기본 픽스처 stdout 바이트 동일. `cargo test` 57 ok.
+- 다음 착수: W3-3 `--json` (W2-3 stderr 침묵 포함). D14: Grok만.
 
 ## 에이전트 명부
 
@@ -54,6 +55,8 @@
 | W1-trust (로컬) | grok | PASS 코드 · `e8d0ff8` (W1-2/W1-3) |
 | W1-1 | grok xhigh | PASS · `30_W1_1.md` · 탭 닫음 |
 | W2-1 | grok high | PASS · `40_W2_1.md` · 탭 닫음 |
+| W3-1 | grok high | PASS · `50_W3_1.md` · 탭 닫음 |
+| W3-3 | grok high | 발주 · ORDER 51 |
 
 배정 근거: D5+D14. 단순=medium, 고차원=high, 코드분석/RE=xhigh. 전부 grok-4.6.
 DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포에서 **적용하지 않음**.
@@ -126,6 +129,6 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 
 ## 다음 할 일
 
-1. **지금** W3-1·W3-2 `--since/--until/--last` · `--source/--vendor`
-2. W3-3 `--json` (W2-3 침묵 포함) → W3-4 타임존 → W3-5 breakdown → W3-6·7 폭/플레인
+1. **지금** W3-3 `--json` (진행 stderr, `--json`이면 스캔 줄 무음)
+2. W3-4 타임존 → W3-5 breakdown → W3-6·7 폭/플레인
 3. W4 영속/Cursor/blocks/본전바

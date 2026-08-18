@@ -104,14 +104,64 @@ impl Source {
     }
 
     pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "claude-code" | "claude_code" => Some(Source::ClaudeCode),
-            "codex" => Some(Source::Codex),
+        match name.trim().to_ascii_lowercase().as_str() {
+            "anthropic" | "claude" | "claude-code" | "claude_code" => Some(Source::ClaudeCode),
+            "openai" | "codex" => Some(Source::Codex),
             "cursor" => Some(Source::Cursor),
             "opencode" => Some(Source::Opencode),
-            "grok" => Some(Source::Grok),
+            "xai" | "grok" => Some(Source::Grok),
             _ => None,
         }
+    }
+
+    /// Comma list (`anthropic,openai`). First unknown name is the error.
+    pub fn parse_csv(s: &str) -> Result<Vec<Source>, String> {
+        let mut out = Vec::new();
+        for part in s.split(',') {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            match Self::parse(part) {
+                Some(src) => {
+                    if !out.contains(&src) {
+                        out.push(src);
+                    }
+                }
+                None => return Err(part.to_string()),
+            }
+        }
+        if out.is_empty() {
+            return Err(s.trim().to_string());
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vendor_aliases() {
+        assert_eq!(Source::parse("anthropic"), Some(Source::ClaudeCode));
+        assert_eq!(Source::parse("Claude"), Some(Source::ClaudeCode));
+        assert_eq!(Source::parse("claude-code"), Some(Source::ClaudeCode));
+        assert_eq!(Source::parse("openai"), Some(Source::Codex));
+        assert_eq!(Source::parse("codex"), Some(Source::Codex));
+        assert_eq!(Source::parse("xai"), Some(Source::Grok));
+        assert_eq!(Source::parse("grok"), Some(Source::Grok));
+        assert_eq!(Source::parse("opencode"), Some(Source::Opencode));
+        assert_eq!(Source::parse("nope"), None);
+    }
+
+    #[test]
+    fn parse_csv_unknown_returns_the_bad_token() {
+        assert_eq!(Source::parse_csv("anthropic,nope").unwrap_err(), "nope");
+        assert_eq!(
+            Source::parse_csv("anthropic,openai").unwrap(),
+            vec![Source::ClaudeCode, Source::Codex]
+        );
     }
 }
 

@@ -25,6 +25,36 @@ impl Period {
     }
 }
 
+/// Post-load window + source filter. Not a cache key.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    /// Rolling N days ending on local today. Wins over since/until.
+    pub last_days: Option<u32>,
+    pub since: Option<Ymd>,
+    pub until: Option<Ymd>,
+    pub sources: Option<Vec<Source>>,
+}
+
+impl Filter {
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    pub fn today_local() -> Ymd {
+        use chrono::Datelike;
+        let n = chrono::Local::now().date_naive();
+        Ymd {
+            y: n.year(),
+            m: n.month(),
+            d: n.day(),
+        }
+    }
+
+    fn wanted(&self) -> Option<&[Source]> {
+        self.sources.as_deref()
+    }
+}
+
 /// Heuristic, not a lab result. Hit = cache_read / (input + cache_read).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CacheFlag {
@@ -142,7 +172,43 @@ pub fn window_for(fx: &Fixture, period: Period) -> anyhow::Result<Window> {
     })
 }
 
-fn collect_lines<'a>(fx: &'a Fixture, win: Window) -> anyhow::Result<Vec<LineRef<'a>>> {
+pub fn resolve_window(
+    fx: &Fixture,
+    period: Period,
+    filter: &Filter,
+    today: Ymd,
+) -> anyhow::Result<Window> {
+    if let Some(n) = filter.last_days {
+        if n == 0 {
+            anyhow::bail!("--last must be at least 1d");
+        }
+        let mut start = today;
+        for _ in 1..n {
+            start = start.prev();
+        }
+        return Ok(Window { start, end: today });
+    }
+    if filter.since.is_some() || filter.until.is_some() {
+        let fallback = window_for(fx, period)?;
+        let start = filter.since.unwrap_or(fallback.start);
+        let end = filter.until.unwrap_or(fallback.end);
+        if start > end {
+            anyhow::bail!("--since {} is after --until {}", start.iso(), end.iso());
+        }
+        return Ok(Window { start, end });
+    }
+    window_for(fx, period)
+}
+
+fn source_ok(source: Source, wanted: Option<&[Source]>) -> bool {
+    wanted.map(|w| w.contains(&source)).unwrap_or(true)
+}
+
+fn collect_lines<'a>(
+    fx: &'a Fixture,
+    win: Window,
+    wanted: Option<&[Source]>,
+) -> anyhow::Result<Vec<LineRef<'a>>> {
     let mut out = Vec::new();
     for day in &fx.days {
         let d = Ymd::parse(&day.date)?;
@@ -150,6 +216,9 @@ fn collect_lines<'a>(fx: &'a Fixture, win: Window) -> anyhow::Result<Vec<LineRef
             continue;
         }
         for source in Source::LIVE {
+            if !source_ok(source, wanted) {
+                continue;
+            }
             let Some(entries) = Fixture::entries_on(day, source) else {
                 continue;
             };
@@ -167,8 +236,16 @@ fn collect_lines<'a>(fx: &'a Fixture, win: Window) -> anyhow::Result<Vec<LineRef
 }
 
 pub fn model_rows(fx: &Fixture, win: Window) -> anyhow::Result<Vec<ModelRow>> {
+    model_rows_in(fx, win, None)
+}
+
+pub fn model_rows_in(
+    fx: &Fixture,
+    win: Window,
+    wanted: Option<&[Source]>,
+) -> anyhow::Result<Vec<ModelRow>> {
     let mut map: BTreeMap<(Source, String), TokenBucket> = BTreeMap::new();
-    for line in collect_lines(fx, win)? {
+    for line in collect_lines(fx, win, wanted)? {
         map.entry((line.source, line.model.to_string()))
             .or_default()
             .add(line.tokens);
@@ -222,8 +299,16 @@ fn slots(period: Period, win: Window) -> Vec<(String, Ymd, Ymd)> {
 }
 
 pub fn source_rows(fx: &Fixture, win: Window) -> anyhow::Result<Vec<(Source, TokenBucket, f64)>> {
+    source_rows_in(fx, win, None)
+}
+
+pub fn source_rows_in(
+    fx: &Fixture,
+    win: Window,
+    wanted: Option<&[Source]>,
+) -> anyhow::Result<Vec<(Source, TokenBucket, f64)>> {
     let mut map: BTreeMap<Source, (TokenBucket, f64)> = BTreeMap::new();
-    for line in collect_lines(fx, win)? {
+    for line in collect_lines(fx, win, wanted)? {
         let e = map.entry(line.source).or_insert((TokenBucket::default(), 0.0));
         e.0.add(line.tokens);
         e.1 += pricing::cost_lenient(
@@ -236,12 +321,22 @@ pub fn source_rows(fx: &Fixture, win: Window) -> anyhow::Result<Vec<(Source, Tok
     }
     Ok(Source::LIVE
         .into_iter()
+        .filter(|s| source_ok(*s, wanted))
         .filter_map(|s| map.remove(&s).map(|(t, api)| (s, t, api)))
         .collect())
 }
 
 pub fn bucket_rows(fx: &Fixture, period: Period, win: Window) -> anyhow::Result<Vec<BucketRow>> {
-    let lines = collect_lines(fx, win)?;
+    bucket_rows_in(fx, period, win, None)
+}
+
+pub fn bucket_rows_in(
+    fx: &Fixture,
+    period: Period,
+    win: Window,
+    wanted: Option<&[Source]>,
+) -> anyhow::Result<Vec<BucketRow>> {
+    let lines = collect_lines(fx, win, wanted)?;
     let mut rows = Vec::new();
     for (label, a, b) in slots(period, win) {
         let mut per: BTreeMap<Source, (TokenBucket, f64)> = BTreeMap::new();
@@ -272,6 +367,9 @@ pub fn bucket_rows(fx: &Fixture, period: Period, win: Window) -> anyhow::Result<
             continue;
         }
         for source in Source::LIVE {
+            if !source_ok(source, wanted) {
+                continue;
+            }
             let Some((tokens, api)) = per.remove(&source) else {
                 continue;
             };
@@ -289,7 +387,7 @@ pub fn bucket_rows(fx: &Fixture, period: Period, win: Window) -> anyhow::Result<
 fn api_in_window(fx: &Fixture, source: Source, win: Window) -> anyhow::Result<Option<f64>> {
     let mut sum = 0.0;
     let mut seen = false;
-    for line in collect_lines(fx, win)? {
+    for line in collect_lines(fx, win, Some(&[source]))? {
         if line.source != source {
             continue;
         }
@@ -322,10 +420,29 @@ pub fn render(
     period: Period,
     extra_header: Option<&str>,
 ) -> anyhow::Result<String> {
-    let win = window_for(fx, period)?;
-    let vendors = source_rows(fx, win)?;
-    let models = model_rows(fx, win)?;
-    let buckets = bucket_rows(fx, period, win)?;
+    render_filtered(
+        cfg,
+        fx,
+        period,
+        extra_header,
+        &Filter::none(),
+        Filter::today_local(),
+    )
+}
+
+pub fn render_filtered(
+    cfg: &Config,
+    fx: &Fixture,
+    period: Period,
+    extra_header: Option<&str>,
+    filter: &Filter,
+    today: Ymd,
+) -> anyhow::Result<String> {
+    let win = resolve_window(fx, period, filter, today)?;
+    let wanted = filter.wanted();
+    let vendors = source_rows_in(fx, win, wanted)?;
+    let models = model_rows_in(fx, win, wanted)?;
+    let buckets = bucket_rows_in(fx, period, win, wanted)?;
     for (source, tokens, api) in &vendors {
         crate::adapters::note(&format!(
             "raw {} {} input={} output={} cache_read={} cache_write={} api={:.6}",
@@ -521,6 +638,9 @@ pub fn render(
     if !plans.contains(&Source::Grok) {
         plans.push(Source::Grok);
     }
+    if let Some(wanted) = wanted {
+        plans.retain(|s| wanted.contains(s));
+    }
     for source in plans {
         let monthly = subscription::sub_of(cfg, source);
         let api = api_in_window(fx, source, win)?;
@@ -631,5 +751,144 @@ mod tests {
         assert!(text.contains("이번 달 주별"));
         assert!(text.contains("08-01–08-02"));
         assert!(text.contains("08-31") || text.contains("08-31–08-31"));
+    }
+
+    fn month_fx() -> Fixture {
+        Fixture::load(std::path::Path::new("fixtures/month.json")).expect("fixtures/month.json")
+    }
+
+    fn today() -> Ymd {
+        Ymd::parse("2026-08-18").unwrap()
+    }
+
+    fn sum_in(fx: &Fixture, source: Source, win: Window) -> TokenBucket {
+        let mut t = TokenBucket::default();
+        for day in &fx.days {
+            let d = Ymd::parse(&day.date).unwrap();
+            if !win.contains(d) {
+                continue;
+            }
+            if let Some(entries) = Fixture::entries_on(day, source) {
+                for line in entries.lines() {
+                    t.add(line.tokens);
+                }
+            }
+        }
+        t
+    }
+
+    #[test]
+    fn unfiltered_monthly_fixture_keeps_default_window_and_all_vendors() {
+        let fx = month_fx();
+        let text = render(&Config::bundled(), &fx, Period::Monthly, None).unwrap();
+        let via = render_filtered(
+            &Config::bundled(),
+            &fx,
+            Period::Monthly,
+            None,
+            &Filter::none(),
+            Ymd::parse("2099-01-01").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(text, via);
+        assert!(text.contains("2026-08  ·  1일 – 31일"));
+        assert!(text.contains("Anthropic"));
+        assert!(text.contains("OpenAI"));
+        assert!(text.contains("OpenCode"));
+        assert!(text.contains("Cursor"));
+        assert!(text.contains("xAI"));
+        assert!(text.contains("08-01–08-02"));
+        assert!(text.contains("08-31"));
+        let sub = text.split("구독").nth(1).unwrap();
+        assert!(sub.contains("Anthropic"));
+        assert!(sub.contains("OpenAI"));
+        assert!(sub.contains("Cursor"));
+        assert!(sub.contains("OpenCode"));
+        assert!(sub.contains("xAI"));
+    }
+
+    #[test]
+    fn since_until_clips_days_and_totals_to_window() {
+        let fx = month_fx();
+        let filter = Filter {
+            since: Some(Ymd::parse("2026-08-17").unwrap()),
+            until: Some(Ymd::parse("2026-08-21").unwrap()),
+            ..Filter::none()
+        };
+        let win = resolve_window(&fx, Period::Monthly, &filter, today()).unwrap();
+        assert_eq!(win.start.iso(), "2026-08-17");
+        assert_eq!(win.end.iso(), "2026-08-21");
+        assert_eq!(win.days().len(), 5);
+
+        let vendors = source_rows_in(&fx, win, None).unwrap();
+        let full = window_for(&fx, Period::Monthly).unwrap();
+        for (source, tokens, _) in &vendors {
+            let clipped = sum_in(&fx, *source, win);
+            let all = sum_in(&fx, *source, full);
+            assert_eq!(*tokens, clipped);
+            assert!(tokens.input <= all.input);
+            assert!(tokens.input < all.input, "{source} should shrink");
+        }
+
+        let text = render_filtered(&Config::bundled(), &fx, Period::Monthly, None, &filter, today())
+            .unwrap();
+        assert!(text.contains("08-17 – 08-21"));
+        assert!(!text.contains("1일 – 31일"));
+        assert!(!text.contains("08-03"));
+        assert!(!text.contains("08-31"));
+        assert!(!text.contains("08-01–08-02"));
+    }
+
+    #[test]
+    fn last_7d_includes_today_and_beats_since_until() {
+        let fx = month_fx();
+        let filter = Filter {
+            last_days: Some(7),
+            since: Some(Ymd::parse("2026-08-01").unwrap()),
+            until: Some(Ymd::parse("2026-08-31").unwrap()),
+            ..Filter::none()
+        };
+        let win = resolve_window(&fx, Period::Monthly, &filter, today()).unwrap();
+        assert_eq!(win.start.iso(), "2026-08-12");
+        assert_eq!(win.end.iso(), "2026-08-18");
+        assert_eq!(win.days().len(), 7);
+        assert!(win.contains(today()));
+
+        let text = render_filtered(&Config::bundled(), &fx, Period::Monthly, None, &filter, today())
+            .unwrap();
+        assert!(text.contains("08-12 – 08-18"));
+        assert!(!text.contains("1일 – 31일"));
+        assert!(!text.contains("08-03"));
+        assert!(!text.contains("08-31"));
+        // fixture days in window: 12, 13, 14, 17, 18 — 21 is after today
+        assert!(!text.contains("08-21"));
+    }
+
+    #[test]
+    fn source_anthropic_hides_other_vendors_and_sub_lines() {
+        let fx = month_fx();
+        let filter = Filter {
+            sources: Some(vec![Source::ClaudeCode]),
+            ..Filter::none()
+        };
+        let text = render_filtered(&Config::bundled(), &fx, Period::Monthly, None, &filter, today())
+            .unwrap();
+        assert!(text.contains("Anthropic"));
+        assert!(text.contains("opus-4-6") || text.contains("sonnet-4-6"));
+        assert!(!text.contains("OpenAI"));
+        assert!(!text.contains("OpenCode"));
+        assert!(!text.contains("xAI"));
+        assert!(!text.contains("terra"));
+        assert!(!text.contains("grok-4.6"));
+        // chrome still mentions Cursor; the subscription block must not
+        let sub = text.split("구독").nth(1).unwrap();
+        assert!(sub.contains("Anthropic"));
+        assert!(!sub.contains("OpenAI"));
+        assert!(!sub.contains("Cursor"));
+        assert!(!sub.contains("OpenCode"));
+        assert!(!sub.contains("xAI"));
+        assert_eq!(sub.lines().filter(|l| l.contains("  /  월 ")).count(), 1);
+        // default window unchanged
+        assert!(text.contains("2026-08  ·  1일 – 31일"));
     }
 }

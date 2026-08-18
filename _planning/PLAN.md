@@ -61,8 +61,8 @@
 
 | ID | 할 일 | 완료 |
 | --- | --- | --- |
-| W3-1 | `--since` `--until` `--last 7d\|30d` | 창만 바꿈. 기본은 지금과 같음(일간=최근 14일, 월간=그달) |
-| W3-2 | `--source` / `--vendor anthropic,openai,xai,opencode` | 한 제조사만. 구독 줄도 같이 줄어듦 |
+| W3-1 | `--since` `--until` `--last 7d\|30d` | **됨** `_planning/reports/50_W3_1.md` — 창만 바꿈. 기본은 지금과 같음(일간=최근 14일, 월간=그달) |
+| W3-2 | `--source` / `--vendor anthropic,openai,xai,opencode` | **됨** `_planning/reports/50_W3_1.md` — 한 제조사만. 구독 줄도 같이 줄어듦 |
 | W3-3 | `--json` — 표와 같은 필드 | cron/시트. 진행은 stderr |
 | W3-4 | 타임존 설정 + 제목에 `Asia/Seoul` | 자정 귀속 고정. 기본은 로컬 |
 | W3-5 | `--breakdown` : 제조사 합계 아래 `└─ opus-5` | 기본 화면은 그대로 |

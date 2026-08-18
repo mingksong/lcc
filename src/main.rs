@@ -3,8 +3,10 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 
-use lcc::report::{self, Period};
+use lcc::dateutil::Ymd;
+use lcc::report::{self, Filter, Period};
 use lcc::subscription::{Config, Fixture};
+use lcc::types::Source;
 
 #[derive(Parser)]
 #[command(
@@ -19,6 +21,26 @@ struct Cli {
     /// 넣으면 로컬 세션 대신 이 JSON을 읽는다. 없으면 ~/.claude · ~/.codex · opencode.db
     #[arg(long, global = true)]
     fixture: Option<PathBuf>,
+
+    /// 창 시작 (포함). YYYY-MM-DD
+    #[arg(long, global = true, value_name = "YYYY-MM-DD")]
+    since: Option<String>,
+
+    /// 창 끝 (포함). YYYY-MM-DD
+    #[arg(long, global = true, value_name = "YYYY-MM-DD")]
+    until: Option<String>,
+
+    /// 오늘 로컬 날짜 기준 롤링. `--since/--until`보다 이김
+    #[arg(long, global = true, value_name = "7d|30d")]
+    last: Option<String>,
+
+    /// 제조사 하나만. anthropic|openai|xai|opencode|grok
+    #[arg(long, global = true, value_name = "NAME")]
+    source: Option<String>,
+
+    /// 제조사 목록. `--source`와 합친다
+    #[arg(long, global = true, value_name = "NAME,NAME")]
+    vendor: Option<String>,
 
     #[command(subcommand)]
     command: Option<Commands>,
@@ -49,6 +71,7 @@ fn main() -> Result<()> {
         Some(Commands::Monthly) => Period::Monthly,
         Some(Commands::Doctor) => unreachable!(),
     };
+    let filter = filter_from_cli(&cli)?;
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
     let header = if cli.fixture.is_none() {
         Some(lcc::adapters::probe::format_header(
@@ -64,7 +87,64 @@ fn main() -> Result<()> {
     };
     print!(
         "{}",
-        report::render(&cfg, &fx, period, header.as_deref())?
+        report::render_filtered(
+            &cfg,
+            &fx,
+            period,
+            header.as_deref(),
+            &filter,
+            Filter::today_local(),
+        )?
     );
     Ok(())
+}
+
+fn parse_last(s: &str) -> Result<u32> {
+    let s = s.trim();
+    let n = s
+        .strip_suffix('d')
+        .or_else(|| s.strip_suffix('D'))
+        .and_then(|d| d.parse::<u32>().ok())
+        .filter(|&n| n >= 1);
+    match n {
+        Some(n) => Ok(n),
+        None => anyhow::bail!("--last wants 7d or 30d, got {s}"),
+    }
+}
+
+fn merge_sources(source: Option<&str>, vendor: Option<&str>) -> Result<Option<Vec<Source>>> {
+    let mut acc = Vec::new();
+    for raw in [source, vendor].into_iter().flatten() {
+        match Source::parse_csv(raw) {
+            Ok(list) => {
+                for s in list {
+                    if !acc.contains(&s) {
+                        acc.push(s);
+                    }
+                }
+            }
+            Err(bad) => {
+                eprintln!(
+                    "lcc: unknown source `{bad}`. use anthropic, openai, xai, opencode, grok"
+                );
+                std::process::exit(2);
+            }
+        }
+    }
+    Ok((!acc.is_empty()).then_some(acc))
+}
+
+fn filter_from_cli(cli: &Cli) -> Result<Filter> {
+    let mut filter = Filter::none();
+    if let Some(last) = cli.last.as_deref() {
+        filter.last_days = Some(parse_last(last)?);
+    }
+    if let Some(s) = cli.since.as_deref() {
+        filter.since = Some(Ymd::parse(s).with_context(|| format!("--since {s}"))?);
+    }
+    if let Some(s) = cli.until.as_deref() {
+        filter.until = Some(Ymd::parse(s).with_context(|| format!("--until {s}"))?);
+    }
+    filter.sources = merge_sources(cli.source.as_deref(), cli.vendor.as_deref())?;
+    Ok(filter)
 }
