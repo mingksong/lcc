@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 
 use lcc::adapters::DisplayTz;
 use lcc::dateutil::Ymd;
-use lcc::report::{self, Filter, Period};
+use lcc::report::{self, Filter, GroupBy, Period};
 use lcc::subscription::{Config, Fixture};
 use lcc::types::Source;
 
@@ -70,6 +70,10 @@ struct Cli {
     /// Cursor usage CSV. 없으면 `CURSOR_CSV`, 그다음 tokscale 캐시
     #[arg(long, global = true, value_name = "PATH")]
     cursor_csv: Option<PathBuf>,
+
+    /// 레포/프로젝트 슬러그별 표. `workspace` 또는 별칭 `project`
+    #[arg(long, global = true, value_name = "workspace|project")]
+    group_by: Option<String>,
 
     #[command(subcommand)]
     command: Option<Commands>,
@@ -192,5 +196,19 @@ fn filter_from_cli(cli: &Cli) -> Result<Filter> {
     }
     filter.sources = merge_sources(cli.source.as_deref(), cli.vendor.as_deref())?;
     filter.breakdown = cli.breakdown;
+    filter.group_by = parse_group_by(cli.group_by.as_deref());
     Ok(filter)
+}
+
+fn parse_group_by(raw: Option<&str>) -> GroupBy {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => GroupBy::None,
+        Some(s) if s.eq_ignore_ascii_case("workspace") || s.eq_ignore_ascii_case("project") => {
+            GroupBy::Workspace
+        }
+        Some(s) => {
+            eprintln!("lcc: unknown --group-by `{s}`. use workspace or project");
+            std::process::exit(2);
+        }
+    }
 }

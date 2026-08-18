@@ -11,7 +11,7 @@ mod opencode;
 pub mod probe;
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -129,6 +129,41 @@ pub(crate) fn dedup_by_id(raw: Vec<RawUse>) -> Vec<RawUse> {
     rest
 }
 
+/// Workspace rides on `id` as `\u{1e}ws:<slug>` so other adapters stay unchanged.
+const WS_MARK: &str = "\u{1e}ws:";
+
+pub(crate) fn workspace_of(id: &Option<String>) -> Option<&str> {
+    id.as_deref()
+        .and_then(|s| s.split_once(WS_MARK).map(|(_, w)| w))
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+}
+
+pub(crate) fn stamp_workspace(id: Option<String>, ws: Option<&str>) -> Option<String> {
+    let Some(ws) = ws.map(str::trim).filter(|s| !s.is_empty()) else {
+        return id;
+    };
+    if workspace_of(&id).is_some() {
+        return id;
+    }
+    match id {
+        Some(base) => Some(format!("{base}{WS_MARK}{ws}")),
+        None => Some(format!("{WS_MARK}{ws}")),
+    }
+}
+
+pub(crate) fn set_workspace(id: Option<String>, ws: Option<&str>) -> Option<String> {
+    let base = match id {
+        Some(s) => match s.split_once(WS_MARK) {
+            Some((head, _)) if !head.is_empty() => Some(head.to_string()),
+            Some((_, _)) => None,
+            None => Some(s),
+        },
+        None => None,
+    };
+    stamp_workspace(base, ws)
+}
+
 pub(crate) fn note(msg: &str) {
     if !SHOW_PROGRESS.load(Ordering::Relaxed) {
         return;
@@ -173,10 +208,19 @@ pub fn load_live() -> anyhow::Result<Fixture> {
         }
     }
 
-    let (ev, ledger_days) = ledger::reconcile(ev);
-    if ev.is_empty() {
+    let live = ev;
+    let (reconciled, ledger_days) = ledger::reconcile(live.clone());
+    if reconciled.is_empty() {
         anyhow::bail!("로컬 기록이 없다. --fixture fixtures/month.json 으로 샘플을 볼 수 있다.");
     }
+    let live_pairs: HashSet<(String, Source)> =
+        live.iter().map(|e| (e.date.clone(), e.source)).collect();
+    let mut ev = live;
+    ev.extend(
+        reconciled
+            .into_iter()
+            .filter(|e| !live_pairs.contains(&(e.date.clone(), e.source))),
+    );
     note("집계 중…");
     let fx = to_fixture(ev);
     note(&format!(
@@ -192,29 +236,35 @@ pub fn ledger_day_count() -> usize {
 }
 
 pub(crate) fn to_fixture(events: Vec<RawUse>) -> Fixture {
-    let mut acc: BTreeMap<(String, Source, String), TokenBucket> = BTreeMap::new();
+    let mut acc: BTreeMap<(String, Source, String, Option<String>), TokenBucket> = BTreeMap::new();
     for e in events {
-        acc.entry((e.date, e.source, e.model))
+        let ws = workspace_of(&e.id).map(str::to_string);
+        acc.entry((e.date, e.source, e.model, ws))
             .or_default()
             .add(e.tokens);
     }
-    let mut by_day: BTreeMap<String, Vec<(Source, String, TokenBucket)>> = BTreeMap::new();
-    for ((date, source, model), tokens) in acc {
+    let mut by_day: BTreeMap<String, Vec<(Source, String, Option<String>, TokenBucket)>> =
+        BTreeMap::new();
+    for ((date, source, model, workspace), tokens) in acc {
         by_day
             .entry(date)
             .or_default()
-            .push((source, model, tokens));
+            .push((source, model, workspace, tokens));
     }
     let days = by_day
         .into_iter()
         .map(|(date, rows)| {
             let mut sources = std::collections::HashMap::new();
             let mut grouped: BTreeMap<Source, Vec<FixtureLine>> = BTreeMap::new();
-            for (source, model, tokens) in rows {
+            for (source, model, workspace, tokens) in rows {
                 grouped
                     .entry(source)
                     .or_default()
-                    .push(FixtureLine { model, tokens });
+                    .push(FixtureLine {
+                        model,
+                        tokens,
+                        workspace,
+                    });
             }
             for source in Source::LIVE {
                 match grouped.remove(&source) {

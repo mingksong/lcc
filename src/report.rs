@@ -45,6 +45,15 @@ pub struct Filter {
     pub sources: Option<Vec<Source>>,
     /// Nest `└─ model` rows under each vendor. Default screen stays two tables.
     pub breakdown: bool,
+    /// Per-repo tables. Default (`None`) keeps the vendor/model screen.
+    pub group_by: GroupBy,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum GroupBy {
+    #[default]
+    None,
+    Workspace,
 }
 
 impl Filter {
@@ -156,6 +165,7 @@ struct LineRef<'a> {
     source: Source,
     model: &'a str,
     tokens: TokenBucket,
+    workspace: Option<&'a str>,
 }
 
 fn anchor(fx: &Fixture) -> anyhow::Result<Ymd> {
@@ -240,11 +250,90 @@ fn collect_lines<'a>(
                     source,
                     model: &line.model,
                     tokens: line.tokens,
+                    workspace: line.workspace.as_deref(),
                 });
             }
         }
     }
     Ok(out)
+}
+
+fn attributed<'a>(lines: &'a [LineRef<'a>]) -> (Vec<&'a LineRef<'a>>, Vec<Source>) {
+    let mut present: BTreeMap<Source, bool> = BTreeMap::new();
+    for line in lines {
+        let slot = present.entry(line.source).or_insert(false);
+        if line.workspace.is_some() {
+            *slot = true;
+        }
+    }
+    let skipped: Vec<Source> = present
+        .into_iter()
+        .filter_map(|(source, has_ws)| (!has_ws).then_some(source))
+        .collect();
+    let kept = lines
+        .iter()
+        .filter(|line| line.workspace.is_some())
+        .collect();
+    (kept, skipped)
+}
+
+fn note_skipped(skipped: &[Source]) {
+    for source in skipped {
+        eprintln!("lcc: workspace 없음, {} 건너뜀", source.display_name());
+    }
+}
+
+fn source_rows_from(lines: &[&LineRef<'_>]) -> Vec<(Source, TokenBucket, f64)> {
+    let mut map: BTreeMap<Source, (TokenBucket, f64)> = BTreeMap::new();
+    for line in lines {
+        let e = map
+            .entry(line.source)
+            .or_insert((TokenBucket::default(), 0.0));
+        e.0.add(line.tokens);
+        e.1 += pricing::cost_lenient(
+            line.model,
+            line.tokens.input,
+            line.tokens.output,
+            line.tokens.cache_read,
+            line.tokens.cache_write,
+        );
+    }
+    Source::LIVE
+        .into_iter()
+        .filter_map(|s| map.remove(&s).map(|(t, api)| (s, t, api)))
+        .collect()
+}
+
+fn model_rows_from(lines: &[&LineRef<'_>]) -> Vec<ModelRow> {
+    let mut map: BTreeMap<(Source, String), TokenBucket> = BTreeMap::new();
+    for line in lines {
+        map.entry((line.source, line.model.to_string()))
+            .or_default()
+            .add(line.tokens);
+    }
+    let mut rows = Vec::new();
+    for ((source, model), tokens) in map {
+        let api = pricing::cost_lenient(
+            &model,
+            tokens.input,
+            tokens.output,
+            tokens.cache_read,
+            tokens.cache_write,
+        );
+        rows.push(ModelRow {
+            model,
+            source,
+            tokens,
+            api,
+        });
+    }
+    rows.sort_by(|a, b| {
+        b.tokens
+            .total_prompt()
+            .cmp(&a.tokens.total_prompt())
+            .then(a.model.cmp(&b.model))
+    });
+    rows
 }
 
 pub fn model_rows(fx: &Fixture, win: Window) -> anyhow::Result<Vec<ModelRow>> {
@@ -457,6 +546,100 @@ fn dashes(n: usize) -> impl Iterator<Item = String> {
     std::iter::repeat_with(|| "–".into()).take(n)
 }
 
+fn format_vendor_table(
+    vendors: &[(Source, TokenBucket, f64)],
+    models: &[ModelRow],
+    filter: &Filter,
+    style: Style,
+) -> String {
+    let mut out = String::new();
+    out.push_str("제조사별  (Cursor 경유분은 로컬 장부 없음)\n");
+    let mut vendor_table: Vec<Vec<String>> = Vec::new();
+    let mut tot = TokenBucket::default();
+    let mut tot_api = 0.0;
+    for (source, tokens, api) in vendors {
+        tot.add(*tokens);
+        tot_api += api;
+        let mut row = vec![source.vendor().to_string()];
+        row.extend(token_cells(*tokens, *api, style));
+        vendor_table.push(row);
+        if filter.breakdown {
+            for model in models.iter().filter(|m| m.source == *source) {
+                let mut row = vec![format!("└─ {}", render::short_model(&model.model))];
+                row.extend(token_cells(model.tokens, model.api, style));
+                vendor_table.push(row);
+            }
+        }
+    }
+    let n_token = token_headers(style).len();
+    if vendor_table.is_empty() {
+        let mut row = vec!["기록 없음".into()];
+        row.extend(dashes(n_token));
+        vendor_table.push(row);
+    } else {
+        let mut row = vec!["합계".into()];
+        row.extend(token_cells(tot, tot_api, style));
+        vendor_table.push(row);
+    }
+    let mut vendor_heads = vec!["제조사"];
+    vendor_heads.extend_from_slice(token_headers(style));
+    let mut vendor_aligns = vec![Align::Left];
+    vendor_aligns.extend_from_slice(token_aligns(style));
+    out.push_str(&render::table(
+        &vendor_heads,
+        &vendor_aligns,
+        &vendor_table,
+        style,
+    ));
+    out.push('\n');
+    out
+}
+
+fn format_price_and_subs(
+    cfg: &Config,
+    models: &[ModelRow],
+    wanted: Option<&[Source]>,
+    api_by_source: &BTreeMap<Source, Option<f64>>,
+) -> String {
+    let mut out = String::new();
+    let missing = models
+        .iter()
+        .filter(|m| pricing::cost_tagged(&m.model, 1, 0, 0, 0).1 == pricing::PriceOrigin::Missing)
+        .count();
+    out.push_str(&format!(
+        "정가 = {} 환산",
+        pricing::PriceOrigin::Table.label()
+    ));
+    if missing > 0 {
+        out.push_str(&format!(
+            " · {}모델 {}",
+            missing,
+            pricing::PriceOrigin::Missing.label()
+        ));
+    }
+    out.push_str(" · 원장 없음\n\n");
+
+    out.push_str("구독  ·  이 기간 정가 vs 월 요금\n");
+    for source in subscription_plans(wanted) {
+        let monthly = subscription::sub_of(cfg, source);
+        let api = api_by_source.get(&source).copied().flatten();
+        let be = break_even(api, monthly);
+        let used = match (be, api) {
+            (BreakEven::Missing, _) => "없음".to_string(),
+            (_, Some(v)) => render::money(v),
+            (_, None) => "없음".to_string(),
+        };
+        out.push_str(&format!(
+            "  {}  {:>8}  /  월 {:<8}  {}\n",
+            render::pad_name(source.vendor(), 12),
+            used,
+            render::money(monthly),
+            be.mark()
+        ));
+    }
+    out
+}
+
 pub fn render(
     cfg: &Config,
     fx: &Fixture,
@@ -531,41 +714,53 @@ pub fn render_with(
     }
     out.push('\n');
 
-    out.push_str("제조사별  (Cursor 경유분은 로컬 장부 없음)\n");
-    let mut vendor_table: Vec<Vec<String>> = Vec::new();
-    let mut tot = TokenBucket::default();
-    let mut tot_api = 0.0;
-    for (source, tokens, api) in &vendors {
-        tot.add(*tokens);
-        tot_api += api;
-        let mut row = vec![source.vendor().to_string()];
-        row.extend(token_cells(*tokens, *api, style));
-        vendor_table.push(row);
-        if filter.breakdown {
-            for model in models.iter().filter(|m| m.source == *source) {
-                let mut row = vec![format!("└─ {}", render::short_model(&model.model))];
-                row.extend(token_cells(model.tokens, model.api, style));
-                vendor_table.push(row);
+    if filter.group_by == GroupBy::Workspace {
+        let lines = collect_lines(fx, win, wanted)?;
+        let (kept, skipped) = attributed(&lines);
+        note_skipped(&skipped);
+        let mut by_ws: BTreeMap<&str, Vec<&LineRef<'_>>> = BTreeMap::new();
+        for line in &kept {
+            if let Some(ws) = line.workspace {
+                by_ws.entry(ws).or_default().push(*line);
             }
         }
+        if by_ws.is_empty() {
+            out.push_str("워크스페이스  기록 없음\n");
+            out.push_str(&format_vendor_table(&[], &[], filter, style));
+        } else {
+            for (ws, group) in &by_ws {
+                let vendors = source_rows_from(group);
+                let models = model_rows_from(group);
+                out.push_str(&format!("워크스페이스  {ws}\n"));
+                out.push_str(&format_vendor_table(&vendors, &models, filter, style));
+            }
+        }
+        let models = model_rows_from(&kept);
+        let mut api_by_source = BTreeMap::new();
+        for source in subscription_plans(wanted) {
+            let sum: f64 = kept
+                .iter()
+                .filter(|l| l.source == source)
+                .map(|l| {
+                    pricing::cost_lenient(
+                        l.model,
+                        l.tokens.input,
+                        l.tokens.output,
+                        l.tokens.cache_read,
+                        l.tokens.cache_write,
+                    )
+                })
+                .sum();
+            let seen = kept.iter().any(|l| l.source == source);
+            api_by_source.insert(source, seen.then_some(sum));
+        }
+        out.push_str(&format_price_and_subs(cfg, &models, wanted, &api_by_source));
+        return Ok(out);
     }
-    let n_token = token_headers(style).len();
-    if vendor_table.is_empty() {
-        let mut row = vec!["기록 없음".into()];
-        row.extend(dashes(n_token));
-        vendor_table.push(row);
-    } else {
-        let mut row = vec!["합계".into()];
-        row.extend(token_cells(tot, tot_api, style));
-        vendor_table.push(row);
-    }
-    let mut vendor_heads = vec!["제조사"];
-    vendor_heads.extend_from_slice(token_headers(style));
-    let mut vendor_aligns = vec![Align::Left];
-    vendor_aligns.extend_from_slice(token_aligns(style));
-    out.push_str(&render::table(&vendor_heads, &vendor_aligns, &vendor_table, style));
-    out.push('\n');
 
+    out.push_str(&format_vendor_table(&vendors, &models, filter, style));
+
+    let n_token = token_headers(style).len();
     out.push_str("모델별  (캐시히트 = 캐시읽기 / (입력+캐시읽기))\n");
     let mut model_table: Vec<Vec<String>> = Vec::new();
     for row in &models {
@@ -742,6 +937,13 @@ struct JsonSub {
 }
 
 #[derive(Serialize)]
+struct JsonWorkspace {
+    workspace: String,
+    vendors: Vec<JsonVendor>,
+    models: Vec<JsonModel>,
+}
+
+#[derive(Serialize)]
 struct JsonReport {
     period: &'static str,
     timezone: &'static str,
@@ -751,6 +953,8 @@ struct JsonReport {
     models: Vec<JsonModel>,
     buckets: Vec<JsonBucket>,
     subscriptions: Vec<JsonSub>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspaces: Option<Vec<JsonWorkspace>>,
 }
 
 fn subscription_plans(wanted: Option<&[Source]>) -> Vec<Source> {
@@ -774,14 +978,54 @@ pub fn render_json(
 ) -> anyhow::Result<String> {
     let win = resolve_window(fx, period, filter, today)?;
     let wanted = filter.wanted();
-    let vendors = source_rows_in(fx, win, wanted)?;
-    let models = model_rows_in(fx, win, wanted)?;
-    let buckets = bucket_rows_in(fx, period, win, wanted)?;
+    let grouping = filter.group_by == GroupBy::Workspace;
+    let all_lines = collect_lines(fx, win, wanted)?;
+    let (kept, skipped) = if grouping {
+        let pair = attributed(&all_lines);
+        note_skipped(&pair.1);
+        pair
+    } else {
+        (all_lines.iter().collect(), Vec::new())
+    };
+    let _ = skipped;
+    let vendors = if grouping {
+        source_rows_from(&kept)
+    } else {
+        source_rows_in(fx, win, wanted)?
+    };
+    let models = if grouping {
+        model_rows_from(&kept)
+    } else {
+        model_rows_in(fx, win, wanted)?
+    };
+    let buckets = if grouping {
+        Vec::new()
+    } else {
+        bucket_rows_in(fx, period, win, wanted)?
+    };
     let period_days = win.days().len() as u32;
     let mut subscriptions = Vec::new();
     for source in subscription_plans(wanted) {
         let monthly = subscription::sub_of(cfg, source);
-        let api = api_in_window(fx, source, win)?;
+        let api = if grouping {
+            let seen = kept.iter().any(|l| l.source == source);
+            let sum: f64 = kept
+                .iter()
+                .filter(|l| l.source == source)
+                .map(|l| {
+                    pricing::cost_lenient(
+                        l.model,
+                        l.tokens.input,
+                        l.tokens.output,
+                        l.tokens.cache_read,
+                        l.tokens.cache_write,
+                    )
+                })
+                .sum();
+            seen.then_some(sum)
+        } else {
+            api_in_window(fx, source, win)?
+        };
         let slice = subscription::slice(monthly, period_days, days_in_month_of(win));
         subscriptions.push(JsonSub {
             vendor: source.vendor().to_string(),
@@ -790,12 +1034,8 @@ pub fn render_json(
             delta: subscription::delta(api, slice),
         });
     }
-    let report = JsonReport {
-        period: period.as_str(),
-        timezone: crate::adapters::display_tz().json_name(),
-        start: win.start.iso(),
-        end: win.end.iso(),
-        vendors: vendors
+    let json_vendors = |vendors: &[(Source, TokenBucket, f64)], models: &[ModelRow]| {
+        vendors
             .iter()
             .map(|(source, tokens, api)| JsonVendor {
                 vendor: source.vendor().to_string(),
@@ -812,15 +1052,49 @@ pub fn render_json(
                         .collect()
                 }),
             })
-            .collect(),
-        models: models
-            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let json_models = |models: &[ModelRow]| {
+        models
+            .iter()
             .map(|row| JsonModel {
-                model: row.model,
+                model: row.model.clone(),
                 vendor: row.source.vendor().to_string(),
                 metrics: JsonMetrics::from_tokens(row.tokens, row.api),
             })
-            .collect(),
+            .collect::<Vec<_>>()
+    };
+    let workspaces = if grouping {
+        let mut by_ws: BTreeMap<&str, Vec<&LineRef<'_>>> = BTreeMap::new();
+        for line in &kept {
+            if let Some(ws) = line.workspace {
+                by_ws.entry(ws).or_default().push(*line);
+            }
+        }
+        Some(
+            by_ws
+                .into_iter()
+                .map(|(ws, group)| {
+                    let v = source_rows_from(&group);
+                    let m = model_rows_from(&group);
+                    JsonWorkspace {
+                        workspace: ws.to_string(),
+                        vendors: json_vendors(&v, &m),
+                        models: json_models(&m),
+                    }
+                })
+                .collect(),
+        )
+    } else {
+        None
+    };
+    let report = JsonReport {
+        period: period.as_str(),
+        timezone: crate::adapters::display_tz().json_name(),
+        start: win.start.iso(),
+        end: win.end.iso(),
+        vendors: json_vendors(&vendors, &models),
+        models: json_models(&models),
         buckets: buckets
             .into_iter()
             .map(|row| JsonBucket {
@@ -830,6 +1104,7 @@ pub fn render_json(
             })
             .collect(),
         subscriptions,
+        workspaces,
     };
     Ok(serde_json::to_string_pretty(&report)? + "\n")
 }
@@ -851,6 +1126,7 @@ mod tests {
             Some(crate::subscription::FixtureEntries::One(FixtureLine {
                 model: model.into(),
                 tokens: t,
+                workspace: None,
             })),
         );
         FixtureDay {
@@ -1436,5 +1712,137 @@ mod tests {
         assert!(v["vendors"][0].get("cache_write").is_some());
         assert!(v["vendors"][0].get("cache_read").is_some());
         assert!(v["vendors"][0].get("hit").is_some());
+    }
+
+    fn ws_line(model: &str, workspace: &str, t: TokenBucket) -> FixtureLine {
+        FixtureLine {
+            model: model.into(),
+            tokens: t,
+            workspace: Some(workspace.into()),
+        }
+    }
+
+    fn two_slug_fx() -> Fixture {
+        let mut sources = HashMap::new();
+        sources.insert(
+            "claude-code".into(),
+            Some(crate::subscription::FixtureEntries::Many(vec![
+                ws_line(
+                    "claude-opus-4-6",
+                    "repo-a",
+                    TokenBucket::new(100_000, 1_000, 0, 0),
+                ),
+                ws_line(
+                    "claude-opus-4-6",
+                    "repo-b",
+                    TokenBucket::new(200_000, 2_000, 0, 0),
+                ),
+            ])),
+        );
+        sources.insert(
+            "codex".into(),
+            Some(crate::subscription::FixtureEntries::One(FixtureLine {
+                model: "gpt-5.6-terra".into(),
+                tokens: TokenBucket::new(50_000, 500, 0, 0),
+                workspace: None,
+            })),
+        );
+        Fixture {
+            days: vec![FixtureDay {
+                date: "2026-08-18".into(),
+                sources,
+            }],
+        }
+    }
+
+    fn filter_ws() -> Filter {
+        Filter {
+            group_by: GroupBy::Workspace,
+            ..Filter::none()
+        }
+    }
+
+    #[test]
+    fn default_screen_has_one_vendor_table_no_workspace_heading() {
+        let fx = two_slug_fx();
+        let text = render(&Config::bundled(), &fx, Period::Monthly, None).unwrap();
+        assert!(text.contains("제조사별"));
+        assert!(text.contains("모델별"));
+        assert!(text.contains("Anthropic"));
+        assert!(text.contains("OpenAI"));
+        assert!(!text.contains("워크스페이스"));
+        assert_eq!(text.matches("제조사별").count(), 1);
+    }
+
+    #[test]
+    fn group_by_workspace_prints_two_tables_skips_codex() {
+        let fx = two_slug_fx();
+        let text = render_filtered(
+            &Config::bundled(),
+            &fx,
+            Period::Monthly,
+            None,
+            &filter_ws(),
+            today(),
+        )
+        .unwrap();
+        assert!(text.contains("워크스페이스  repo-a"));
+        assert!(text.contains("워크스페이스  repo-b"));
+        assert_eq!(text.matches("워크스페이스  ").count(), 2);
+        assert!(text.contains("Anthropic"));
+        let after_a = text.split("워크스페이스  repo-a").nth(1).unwrap();
+        let a_sec = after_a.split("워크스페이스  repo-b").next().unwrap();
+        assert!(a_sec.contains("Anthropic"));
+        assert!(!a_sec.contains("OpenAI"));
+        let b_sec = text.split("워크스페이스  repo-b").nth(1).unwrap();
+        assert!(b_sec.contains("Anthropic"));
+        assert!(!text.contains("모델별"));
+    }
+
+    #[test]
+    fn group_by_json_has_two_workspaces_and_keeps_top_keys() {
+        let text = render_json(
+            &Config::bundled(),
+            &two_slug_fx(),
+            Period::Monthly,
+            &filter_ws(),
+            today(),
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        for key in ["vendors", "models", "buckets", "subscriptions"] {
+            assert!(v[key].is_array(), "{key}");
+        }
+        let spaces = v["workspaces"].as_array().unwrap();
+        assert_eq!(spaces.len(), 2);
+        assert_eq!(spaces[0]["workspace"], "repo-a");
+        assert_eq!(spaces[1]["workspace"], "repo-b");
+        assert_eq!(spaces[0]["vendors"][0]["vendor"], "Anthropic");
+        assert_eq!(spaces[0]["vendors"][0]["input"], 100_000);
+        assert_eq!(spaces[1]["vendors"][0]["input"], 200_000);
+        let top_names = vendors_of(&v);
+        assert_eq!(top_names, vec!["Anthropic"]);
+        for row in v["vendors"].as_array().unwrap() {
+            assert_ne!(row["vendor"], "OpenAI");
+        }
+        for row in v["models"].as_array().unwrap() {
+            assert_ne!(row["vendor"], "OpenAI");
+        }
+        let openai_sub = v["subscriptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["vendor"] == "OpenAI")
+            .unwrap();
+        assert!(openai_sub["api"].is_null());
+    }
+
+    #[test]
+    fn default_json_omits_workspaces_key() {
+        let v = json_monthly(Filter::none(), today());
+        assert!(v.get("workspaces").is_none());
+        for key in ["vendors", "models", "buckets", "subscriptions"] {
+            assert!(v[key].is_array(), "{key}");
+        }
     }
 }

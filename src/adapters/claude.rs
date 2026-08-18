@@ -1,12 +1,12 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use serde_json::Value;
 
 use super::cache::{self, CachedFile, ScanStats};
-use super::{json_u64, local_ymd_rfc3339, walk_jsonl, RawUse};
+use super::{json_u64, local_ymd_rfc3339, set_workspace, stamp_workspace, walk_jsonl, RawUse};
 use crate::types::{Source, TokenBucket};
 
 pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
@@ -29,10 +29,21 @@ pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
                 |p| {
                     let file = File::open(p).ok()?;
                     let mut out = Vec::new();
-                    parse_reader(BufReader::new(file), &mut out);
+                    parse_reader_at(BufReader::new(file), Some(p), &mut out);
                     Some(CachedFile::from_events(out))
                 },
-                |blob| blob.events,
+                |blob| {
+                    let slug = slug_from_path(Path::new(&blob.path));
+                    blob.events
+                        .into_iter()
+                        .map(|mut ev| {
+                            if let Some(slug) = slug.as_deref() {
+                                ev.id = set_workspace(ev.id, Some(slug));
+                            }
+                            ev
+                        })
+                        .collect::<Vec<_>>()
+                },
             )
             .unwrap_or_default()
         })
@@ -45,7 +56,13 @@ fn dirs_home() -> Option<PathBuf> {
 }
 
 /// Parse one JSONL stream. Tests feed vendor fixtures here.
+#[cfg(test)]
 pub(crate) fn parse_reader<R: BufRead>(reader: R, out: &mut Vec<RawUse>) {
+    parse_reader_at(reader, None, out);
+}
+
+fn parse_reader_at<R: BufRead>(reader: R, path: Option<&Path>, out: &mut Vec<RawUse>) {
+    let path_slug = path.and_then(slug_from_path);
     for line in reader.lines().map_while(Result::ok) {
         if !line.contains("\"usage\"") {
             continue;
@@ -82,14 +99,54 @@ pub(crate) fn parse_reader<R: BufRead>(reader: R, out: &mut Vec<RawUse>) {
         {
             continue;
         }
+        let ws = path_slug
+            .clone()
+            .or_else(|| jsonl_workspace(&v));
         out.push(RawUse {
             date,
             source: Source::ClaudeCode,
             model,
             tokens,
-            id: message_key(&v),
+            id: stamp_workspace(message_key(&v), ws.as_deref()),
         });
     }
+}
+
+/// First segment after `projects/`. Empty / missing → None (skip, not "unknown").
+pub(crate) fn slug_from_path(path: &Path) -> Option<String> {
+    let mut saw_projects = false;
+    for part in path
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+    {
+        if saw_projects {
+            let part = part.trim();
+            if part.is_empty() || part == "." || part == ".." {
+                return None;
+            }
+            return Some(part.to_string());
+        }
+        if part == "projects" {
+            saw_projects = true;
+        }
+    }
+    None
+}
+
+fn jsonl_workspace(v: &Value) -> Option<String> {
+    let raw = v
+        .get("cwd")
+        .and_then(|x| x.as_str())
+        .or_else(|| v.get("gitRoot").and_then(|x| x.as_str()))
+        .or_else(|| v.get("project").and_then(|x| x.as_str()))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    Path::new(raw)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn usage_obj(v: &Value) -> Option<&Value> {
@@ -166,8 +223,8 @@ pub(crate) fn scan_dir(root: &std::path::Path) -> Vec<RawUse> {
     walk_jsonl(root, &mut files);
     let mut out = Vec::new();
     for path in files {
-        if let Ok(file) = File::open(path) {
-            parse_reader(BufReader::new(file), &mut out);
+        if let Ok(file) = File::open(&path) {
+            parse_reader_at(BufReader::new(file), Some(&path), &mut out);
         }
     }
     crate::adapters::dedup_by_id(out)
@@ -230,5 +287,55 @@ mod tests {
         let mut out = Vec::new();
         parse_reader(Cursor::new(line), &mut out);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn slug_from_path_takes_segment_after_projects() {
+        assert_eq!(
+            slug_from_path(Path::new(
+                "/home/me/.claude/projects/project-alpha/session-a.jsonl"
+            ))
+            .as_deref(),
+            Some("project-alpha")
+        );
+        assert_eq!(
+            slug_from_path(Path::new(
+                "/home/me/.claude/projects/project-beta/session-b/chat.jsonl"
+            ))
+            .as_deref(),
+            Some("project-beta")
+        );
+        assert_eq!(
+            slug_from_path(Path::new("/tmp/no-projects/chat.jsonl")),
+            None
+        );
+        assert_eq!(
+            slug_from_path(Path::new("/home/me/.claude/projects/")),
+            None
+        );
+    }
+
+    #[test]
+    fn path_slug_beats_jsonl_cwd() {
+        let line = r#"{"timestamp":"2026-01-09T10:00:00.000Z","cwd":"/tmp/other-repo","message":{"role":"assistant","id":"msg-a","model":"claude-sonnet-4-20250514","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0}},"requestId":"req-a"}"#;
+        let path = Path::new("/home/me/.claude/projects/project-alpha/session.jsonl");
+        let mut out = Vec::new();
+        parse_reader_at(Cursor::new(line), Some(path), &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(
+            crate::adapters::workspace_of(&out[0].id),
+            Some("project-alpha")
+        );
+    }
+
+    #[test]
+    fn jsonl_cwd_when_path_has_no_slug() {
+        let line = r#"{"timestamp":"2026-01-09T10:00:00.000Z","cwd":"/Users/me/Documents/llm_cost_checker","message":{"role":"assistant","id":"msg-a","model":"claude-sonnet-4-20250514","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0}},"requestId":"req-a"}"#;
+        let mut out = Vec::new();
+        parse_reader(Cursor::new(line), &mut out);
+        assert_eq!(
+            crate::adapters::workspace_of(&out[0].id),
+            Some("llm_cost_checker")
+        );
     }
 }

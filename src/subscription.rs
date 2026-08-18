@@ -153,6 +153,8 @@ pub struct FixtureLine {
     pub model: String,
     #[serde(flatten)]
     pub tokens: TokenBucket,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -446,6 +448,7 @@ mod tests {
             Some(FixtureEntries::One(FixtureLine {
                 model: "claude-opus-4-6".into(),
                 tokens: TokenBucket::new(1_000_000, 0, 0, 0),
+                workspace: None,
             })),
         );
         sources.insert("cursor".into(), None);
