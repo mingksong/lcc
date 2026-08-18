@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use rayon::prelude::*;
 use serde_json::Value;
 
+use super::cache::{self, CachedFile, ScanStats};
 use super::{json_u64, local_ymd_rfc3339, walk_jsonl, RawUse};
 use crate::types::{Source, TokenBucket};
 
@@ -28,17 +29,37 @@ struct SessionParse {
 /// Longest pause still treated as a rewritten replay burst (ccusage: 1s).
 const REPLAY_BURST_PAUSE_MS: i64 = 1_000;
 
-pub fn scan() -> Vec<RawUse> {
+pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
     let files = collect_files();
     crate::adapters::note(&format!("  파일 {}개", files.len()));
     let parsed: Vec<SessionParse> = files
         .par_iter()
-        .map(|path| {
-            let mut session = SessionParse::default();
-            if let Ok(file) = File::open(path) {
-                parse_session_reader(BufReader::new(file), &mut session);
-            }
-            session
+        .filter_map(|path| {
+            cache::map_file(
+                path,
+                Source::Codex,
+                stats,
+                |p| {
+                    let file = File::open(p).ok()?;
+                    let mut session = SessionParse::default();
+                    parse_session_reader(BufReader::new(file), &mut session);
+                    Some(CachedFile {
+                        events: session.events,
+                        session_id: session.session_id,
+                        parent_id: session.parent_id,
+                        raw_keys: session.raw_keys,
+                        millis: session.millis,
+                        ..CachedFile::default()
+                    })
+                },
+                |blob| SessionParse {
+                    session_id: blob.session_id,
+                    parent_id: blob.parent_id,
+                    events: blob.events,
+                    raw_keys: blob.raw_keys,
+                    millis: blob.millis,
+                },
+            )
         })
         .collect();
     stitch_replay(parsed)

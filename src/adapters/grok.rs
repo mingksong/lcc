@@ -7,10 +7,11 @@ use std::path::PathBuf;
 use rayon::prelude::*;
 use serde_json::Value;
 
+use super::cache::{self, CachedFile, ScanStats};
 use super::{json_u64, local_ymd_millis, local_ymd_rfc3339, walk_named_jsonl, RawUse};
 use crate::types::{Source, TokenBucket};
 
-pub fn scan() -> Vec<RawUse> {
+pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
     let mut files = Vec::new();
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         let root = std::env::var_os("GROK_HOME")
@@ -22,11 +23,19 @@ pub fn scan() -> Vec<RawUse> {
     let raw: Vec<RawUse> = files
         .par_iter()
         .flat_map(|path| {
-            let mut out = Vec::new();
-            if let Ok(file) = File::open(path) {
-                parse_reader(BufReader::new(file), &mut out);
-            }
-            out
+            cache::map_file(
+                path,
+                Source::Grok,
+                stats,
+                |p| {
+                    let file = File::open(p).ok()?;
+                    let mut out = Vec::new();
+                    parse_reader(BufReader::new(file), &mut out);
+                    Some(CachedFile::from_events(out))
+                },
+                |blob| blob.events,
+            )
+            .unwrap_or_default()
         })
         .collect();
     crate::adapters::dedup_by_id(raw)

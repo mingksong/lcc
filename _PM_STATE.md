@@ -36,7 +36,9 @@
 - Codex 픽스: 포크 세션이 부모 `token_count` 접두어를 다시 써서 픽스 전 3.59×. `stitch_replay`로 ~1.000.
 - Claude 입력 과소는 sidechain/advisor 미전개. 과대 아님. W2는 이 숫자를 고정한다.
 - 다른 워크트리 `design/w3-output` 는 W3 설계용. 만지지 않음.
-- 다음 착수: W2-1 파일 캐시.
+- W2-1·W2-2 **PASS** (`task_2cf36c44166a`, 탭 닫음). `40_W2_1.md`. 실측 38.27s → 1.55s (재사용 3599). `cargo test` 51 ok.
+- W2-3 `--json` 침묵은 W3-3과 같이.
+- 다음 착수: W3-1·W3-2 기간·소스 필터.
 
 ## 에이전트 명부
 
@@ -51,9 +53,10 @@
 | synth | grok high | PASS · `05_SYNTH.md` |
 | W1-trust (로컬) | grok | PASS 코드 · `e8d0ff8` (W1-2/W1-3) |
 | W1-1 | grok xhigh | PASS · `30_W1_1.md` · 탭 닫음 |
+| W2-1 | grok high | PASS · `40_W2_1.md` · 탭 닫음 |
 
-배정 근거: 사용자 명시 (단순=medium, 고차원=high, 코드분석/RE=xhigh).
-기본 표(DEFAULT-ASSIGNMENT)의 “총괄이 grok이면 grok 자식을 띄우지 마라”를 **사용자 지시로 덮어씀**.
+배정 근거: D5+D14. 단순=medium, 고차원=high, 코드분석/RE=xhigh. 전부 grok-4.6.
+DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포에서 **적용하지 않음**.
 
 ## 운영 지식
 
@@ -76,6 +79,7 @@
 | D3 | v1 소스: Claude Code, Codex, OpenCode, Grok. Cursor는 CSV 전 빈 칸 | 사용자 + 이후 Grok 구현 | BRIEF |
 | D4 | 과금 모델: API 정가 환산 + 구독 대비 델타 | 사용자는 종량제가 아님 | BRIEF |
 | D5 | 모델 배정: grok-4.6 medium/high/xhigh | 사용자 명시 오버라이드 | 사용자 메시지 |
+| D14 | 이 제품은 **Grok만**으로 만든다. 총괄·조사·DEV·검수 전부 grok-4.6. Codex/Claude/Cursor/sol/opus/flash 발주 금지 | 사용자 2026-08-18: Opus·Sol보다 못하다는 말에 대해 Grok 기술만으로 전세계에 보여 주려 함 | 이 대화 |
 | D6 | 본진은 ccusage 3어댑터 슬림 재구현. crate 벤더 금지 | 4 RE + synth | `_planning/reports/05_SYNTH.md` §1 |
 | D7 | tracker·AIUsage 앱/프록시 DROP. tokscale는 경로 치트시트만 | 4소스 로컬 리더가 ccusage에 있음. Cursor만 공백 | 05_SYNTH §1–2 |
 | D8 | 구독 산식: api$(토큰×수동단가) − sub$×\|D\|/days(M). 소스별 귀속 | 네 레포 모두 vs-sub 없음. 신규 | 05_SYNTH §3, 사용자 구독표 |
@@ -112,6 +116,7 @@
 | 월 구독 합계 현재 $1110, 9/13 이후 $910 (200+300+200+200+10) | CALC from 위 | high | 예 |
 | `lcc doctor` 2026-08-18: Anthropic 903파일, OpenAI 2530, OpenCode 1, xAI 162, Cursor 없음 | `cargo run -- doctor` | high | 예 |
 | 2026-08 lcc/ccusage 토큰 비 < 2. Codex 픽스 후 ~1.000. Claude in 0.539는 과소 | `_planning/reports/30_W1_1.md` | high | 예 |
+| 파일 캐시 2회: 38.27s→1.55s, 재사용 3599 | `_planning/reports/40_W2_1.md` | high | 예 |
 
 ### UNKNOWNS
 
@@ -121,6 +126,6 @@
 
 ## 다음 할 일
 
-1. **지금** W2-1 파일 캐시 (안 바뀐 JSONL/DB는 재파싱 없음)
-2. W2-2·W2-3 스캔 요약 / `--json` 침묵
-3. W3 필터/json/폭 → W4 영속/Cursor/blocks
+1. **지금** W3-1·W3-2 `--since/--until/--last` · `--source/--vendor`
+2. W3-3 `--json` (W2-3 침묵 포함) → W3-4 타임존 → W3-5 breakdown → W3-6·7 폭/플레인
+3. W4 영속/Cursor/blocks/본전바

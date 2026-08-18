@@ -51,8 +51,8 @@
 
 | ID | 할 일 | 완료 |
 | --- | --- | --- |
-| W2-1 | 파일별 캐시: path, size, mtime, parser 버전, 줄 offset/요약. 안 바뀐 파일은 재파싱 없음 | 동일 데이터 재실행 ≪ 첫 실행. 캐시 깨지면 전체 재스캔 |
-| W2-2 | 종료 한 줄: `스캔 0.8s · 변경 12 · 재사용 202 · 건너뜀 3` | stderr. `--json`이면 기본 무음 |
+| W2-1 | 파일별 캐시: path, size, mtime, parser 버전, 줄 offset/요약. 안 바뀐 파일은 재파싱 없음 | **됨** `_planning/reports/40_W2_1.md` — 2회 38.27s→1.55s, 재사용 3599 |
+| W2-2 | 종료 한 줄: `스캔 0.8s · 변경 12 · 재사용 202 · 건너뜀 3` | **됨** `_planning/reports/40_W2_1.md` — stderr `lcc: 스캔 …` |
 | W2-3 | `--progress` / `--json`이면 진행은 stderr만 | stdout JSON이 안 깨짐 |
 
 ### W3 — 보는 법

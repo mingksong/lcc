@@ -3,27 +3,36 @@ use std::path::PathBuf;
 use rusqlite::Connection;
 use serde_json::Value;
 
+use super::cache::{self, CachedFile, ScanStats};
 use super::{json_u64, local_ymd_millis, RawUse};
 use crate::types::{Source, TokenBucket};
 
-pub fn scan() -> Vec<RawUse> {
+pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
     let Some(db) = db_path() else {
         return Vec::new();
     };
-    let Ok(conn) = Connection::open_with_flags(
+    cache::map_file(
         &db,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    pull_table(&conn, "SELECT data FROM message", &mut out);
-    pull_table(
-        &conn,
-        "SELECT data FROM session_message WHERE type = 'assistant'",
-        &mut out,
-    );
-    out
+        Source::Opencode,
+        stats,
+        |p| {
+            let conn = Connection::open_with_flags(
+                p,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )
+            .ok()?;
+            let mut out = Vec::new();
+            pull_table(&conn, "SELECT data FROM message", &mut out);
+            pull_table(
+                &conn,
+                "SELECT data FROM session_message WHERE type = 'assistant'",
+                &mut out,
+            );
+            Some(CachedFile::from_events(out))
+        },
+        |blob| blob.events,
+    )
+    .unwrap_or_default()
 }
 
 fn db_path() -> Option<PathBuf> {

@@ -1,6 +1,7 @@
 //! Live local readers. Claude JSONL, Codex JSONL, OpenCode SQLite.
 //! No network. Cursor is still empty here.
 
+mod cache;
 mod claude;
 mod codex;
 mod grok;
@@ -8,11 +9,14 @@ mod opencode;
 pub mod probe;
 
 use std::collections::BTreeMap;
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
 
 use crate::subscription::{Fixture, FixtureDay, FixtureEntries, FixtureLine};
 use crate::types::{Source, TokenBucket};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawUse {
     pub date: String,
     pub source: Source,
@@ -58,30 +62,41 @@ pub(crate) fn note(msg: &str) {
 }
 
 pub fn load_live() -> anyhow::Result<Fixture> {
+    let start = Instant::now();
+    let stats = cache::ScanStats::default();
+
     note("Claude 세션 읽는 중…");
-    let mut ev = claude::scan();
+    let mut ev = claude::scan(&stats);
     note(&format!("  Claude {}줄", ev.len()));
 
     note("Codex 세션 읽는 중… (파일 많으면 1분 넘게 걸릴 수 있음)");
     let before = ev.len();
-    ev.extend(codex::scan());
+    ev.extend(codex::scan(&stats));
     note(&format!("  Codex {}줄", ev.len() - before));
 
     note("OpenCode DB 읽는 중…");
     let before = ev.len();
-    ev.extend(opencode::scan());
+    ev.extend(opencode::scan(&stats));
     note(&format!("  OpenCode {}줄", ev.len() - before));
 
     note("Grok 세션 읽는 중… (~/.grok/sessions/**/updates.jsonl)");
     let before = ev.len();
-    ev.extend(grok::scan());
+    ev.extend(grok::scan(&stats));
     note(&format!("  Grok {}줄", ev.len() - before));
+
+    for p in probe::probe_all() {
+        if p.kind == probe::ProbeKind::Missing {
+            stats.record(cache::Fate::Skipped);
+        }
+    }
 
     if ev.is_empty() {
         anyhow::bail!("로컬 기록이 없다. --fixture fixtures/month.json 으로 샘플을 볼 수 있다.");
     }
     note("집계 중…");
-    Ok(to_fixture(ev))
+    let fx = to_fixture(ev);
+    note(&stats.format_line(start.elapsed()));
+    Ok(fx)
 }
 
 fn to_fixture(events: Vec<RawUse>) -> Fixture {
