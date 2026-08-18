@@ -23,9 +23,10 @@
 
 ## 현재 상태
 
-- **이 회차 닫힘.** `lcc init` + `v0.2.0` 업로드.
-- origin `mingksong/lcc` · `v0.2.0`. 브랜치 `dev/w1-trust` = `main`. author `landor82@gmail.com`.
-- Cursor Run `run_71fb3dc2df16` 끝. 조서서 `_planning/research/cursor_usage_20260818/outputs/`.
+- **이 회차 닫힘.** `lcc init` 착륙 · `v0.2.0` Latest. 워커 탭 없음.
+- origin `mingksong/lcc` · HEAD `2b1ceff` on `dev/w1-trust` = `main`. author `landor82@gmail.com`.
+- 릴리스 https://github.com/mingksong/lcc/releases/tag/v0.2.0 · 자산 7개. 노트는 Release 본문. README 미기재 (D30).
+- Cursor 조사 산출물 `_planning/research/cursor_usage_20260818/` · 발주 `90`–`92` 는 워킹트리 untracked. `v0.2.0` 트리에 없음.
 - 다른 워크트리 `design/w3-output`는 W3 설계 잔여. 본진과 섞지 않음.
 
 ### 되는 것 (`lcc`)
@@ -96,7 +97,7 @@
 | D15 | 일/주/월 화면은 period를 따름. **닫힘** | W5 | `70_W5.md` |
 | D16 | 숫자 틀림·이중합산·잘린 달러는 출시 불가 | 쇼케이스 품질 | 사용자 2026-08-18 |
 | D17 | W6 목표: 낯선 사람이 GitHub에서 **한 줄 설치** 후 `lcc`가 PATH에 있고 `lcc monthly`가 돈다. crates.io 안 함 (`publish = false` 유지). vendor/ 안 실음 | 사용자 2026-08-18 | 이 파일 |
-| D18 | 가격표·기본 구독은 바이너리에 박힘 (`include_str!`). 단독 바이너리 설치로 충분 | 포인터 검증 | `src/pricing.rs:7` · `src/subscription.rs:10` |
+| D18 | 가격표는 바이너리에 박힘 (`include_str!`). 구독 예제도 바이너리에 있으나 **라이브 기본값이 아님** (D29) | 포인터 검증 | `src/pricing.rs:7` · `src/subscription.rs:10` |
 | D19 | **푸시 전 게이트:** 커밋 트리에 비밀·env·비밀번호·이 머신 절대경로가 있으면 origin을 만들지 않는다. W6-SEC가 통과해야 W6-5 | 사용자 2026-08-18 | 이 파일 |
 | D20 | 대상 OS = macOS + Linux. Windows 백로그 | 사용자 | 이 파일 |
 | D21 | `_planning/` 공개 유지. README 최상단에 올리지 않음 | 사용자 | 이 파일 |
@@ -108,6 +109,7 @@
 | D27 | Cursor 로컬 토큰 장부 없음. lcc는 `--cursor-csv` / `CURSOR_CSV` / tokscale `usage*.csv`만. `state.vscdb`·`~/.cursor`·쿠키 파서 추가 금지 | 조사 2026-08-18 | `cursor_usage_20260818/outputs/` |
 | D28 | tokscale Cursor = 데스크톱 `state.vscdb`에서 **auth만** 읽고, 사용량은 `cursor.com` export API → CSV 캐시. CLI `~/.cursor`는 안 읽음. 계정 전체 사용량 | tokscale 코드 | `vendor/tokscale` `cursor.rs:50-51,300-321` · `clients.rs:440-448` |
 | D29 | 구독은 `lcc init`(또는 첫 TTY 실행)이 묻는다. 설정 파일 없이 bundled 개인 플랜을 쓰지 않음 | 사용자 2026-08-19 | `src/init.rs` · BRIEF §4 |
+| D30 | 릴리즈 노트는 GitHub Release 본문. README에 히스토리 절 금지 | 사용자 2026-08-19 | `gh release view v0.2.0` |
 
 ### OPEN
 
@@ -123,9 +125,9 @@
 
 | 주장 | 포인터 | 확신 | 검증 |
 | --- | --- | --- | --- |
-| HEAD `40bc969` on `dev/w1-trust` / `main` | `git log -1` | high | 예 |
-| origin `mingksong/lcc` public · `v0.2.0` | `gh release view v0.2.0` | high | 예 |
-| 로컬 릴리스 바이너리 `lcc 0.2.0` + isolated HOME doctor 힌트 | `cargo build --release --offline` + `env -i PATH=… lcc` | high | 예 |
+| HEAD `2b1ceff` on `dev/w1-trust` / `main` | `git log -1` | high | 예 |
+| origin `mingksong/lcc` public · `v0.2.0` Latest · 자산 7개 | `gh release view v0.2.0` | high | 예 |
+| `lcc init` · 설정 없으면 monthly 거절 · TTY면 첫 실행이 물음 | `src/init.rs` · `src/main.rs` | high | 예 |
 | `gh` 사용자 `mingksong` | `gh api user` | high | 예 |
 | `prices.toml`·`example.lcc.toml`은 `include_str!` | `src/pricing.rs:7` · `src/subscription.rs:10` | high | 예 |
 | 설정 기본 경로 `~/.config/lcc/lcc.toml` | `src/subscription.rs:98-105` | high | 예 |
@@ -149,8 +151,8 @@
 
 ## 다음 할 일
 
-없음. `v0.2.0` 업로드.
+없음. 이 회차 종료.
 
-선택: README Cursor Export 절 · CSV 있을 때 캡션 숨김 · 실기기 공식 CSV 헤더 대조.
+선택(다음 지시 후): README Cursor Export 절 · CSV 있을 때 캡션 숨김 · 실기기 공식 CSV 헤더 대조 · untracked Cursor 조사 커밋 여부.
 
 백로그: 세션 리포트 · 다른 어댑터 · Windows · Cursor 로그인 sync(D11·D27).
