@@ -43,7 +43,7 @@ fn parse_file(reader: BufReader<File>, out: &mut Vec<RawUse>) {
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        if sidechain(&v) {
+        if sidechain(&v) || skip_non_assistant(&v) {
             continue;
         }
         let Some(usage) = usage_obj(&v) else {
@@ -101,6 +101,14 @@ fn timestamp_of(v: &Value) -> Option<&str> {
     v.get("timestamp")
         .and_then(|t| t.as_str())
         .or_else(|| v.pointer("/data/message/timestamp").and_then(|t| t.as_str()))
+}
+
+fn skip_non_assistant(v: &Value) -> bool {
+    let typ = v
+        .get("type")
+        .and_then(|t| t.as_str())
+        .or_else(|| v.pointer("/data/type").and_then(|t| t.as_str()));
+    matches!(typ, Some("user") | Some("progress") | Some("system") | Some("tool_result"))
 }
 
 fn sidechain(v: &Value) -> bool {

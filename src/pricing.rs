@@ -138,6 +138,34 @@ fn family_key(model: &str) -> Option<&'static str> {
     None
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PriceOrigin {
+    Table,
+    Missing,
+}
+
+impl PriceOrigin {
+    pub fn label(self) -> &'static str {
+        match self {
+            PriceOrigin::Table => "가격표",
+            PriceOrigin::Missing => "단가없음",
+        }
+    }
+}
+
+pub fn cost_tagged(
+    model: &str,
+    input: u64,
+    output: u64,
+    cache_read: u64,
+    cache_write: u64,
+) -> (f64, PriceOrigin) {
+    match cost(model, input, output, cache_read, cache_write) {
+        Ok(usd) => (usd, PriceOrigin::Table),
+        Err(_) => (0.0, PriceOrigin::Missing),
+    }
+}
+
 /// Unknown model → $0 so live scans still show tokens.
 pub fn cost_lenient(
     model: &str,

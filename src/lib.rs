@@ -7,7 +7,7 @@ pub mod report;
 pub mod subscription;
 pub mod types;
 
-pub use pricing::{cost, PriceTable};
+pub use pricing::{cost, PriceOrigin, PriceTable};
 pub use report::{cache_flag, Period};
 pub use subscription::{days_in_month, delta, slice, sub, Config};
 pub use types::{Source, TokenBucket};

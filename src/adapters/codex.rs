@@ -16,14 +16,7 @@ struct Totals {
 }
 
 pub fn scan() -> Vec<RawUse> {
-    let mut files = Vec::new();
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        let root = std::env::var_os("CODEX_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".codex"));
-        walk_jsonl(&root.join("sessions"), &mut files);
-        walk_jsonl(&root.join("archived_sessions"), &mut files);
-    }
+    let files = collect_files();
     crate::adapters::note(&format!("  파일 {}개", files.len()));
     files
         .par_iter()
@@ -35,6 +28,39 @@ pub fn scan() -> Vec<RawUse> {
             out
         })
         .collect()
+}
+
+/// `sessions/` wins over `archived_sessions/` when the relative path matches.
+fn collect_files() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let root = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"));
+    let sessions_dir = root.join("sessions");
+    let archived_dir = root.join("archived_sessions");
+    let mut sessions = Vec::new();
+    let mut archived = Vec::new();
+    walk_jsonl(&sessions_dir, &mut sessions);
+    walk_jsonl(&archived_dir, &mut archived);
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for path in sessions {
+        if let Ok(rel) = path.strip_prefix(&sessions_dir) {
+            seen.insert(rel.to_path_buf());
+        }
+        out.push(path);
+    }
+    for path in archived {
+        if let Ok(rel) = path.strip_prefix(&archived_dir) {
+            if seen.contains(rel) {
+                continue;
+            }
+        }
+        out.push(path);
+    }
+    out
 }
 
 fn parse_file(reader: BufReader<File>, out: &mut Vec<RawUse>) {
@@ -104,16 +130,16 @@ fn parse_file(reader: BufReader<File>, out: &mut Vec<RawUse>) {
 }
 
 fn token_info(v: &Value) -> Option<&Value> {
+    let typ = v.get("type").and_then(|t| t.as_str());
     let payload = v.get("payload")?;
     let ptype = payload
         .get("type")
         .and_then(|t| t.as_str())
         .or_else(|| payload.get("payload_type").and_then(|t| t.as_str()));
-    if ptype != Some("token_count") && !v.get("type").and_then(|t| t.as_str()).eq(&Some("event_msg"))
-    {
-        // still accept if info.last_token_usage exists
+    if typ == Some("event_msg") && ptype == Some("token_count") {
+        return payload.get("info");
     }
-    payload.get("info").or_else(|| v.get("info"))
+    None
 }
 
 fn extract_model(v: &Value) -> Option<String> {
@@ -122,6 +148,30 @@ fn extract_model(v: &Value) -> Option<String> {
         .or_else(|| v.pointer("/payload/info/model"))
         .and_then(|m| m.as_str())
         .map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn ignores_non_token_count_payloads() {
+        let v = json!({
+            "type": "event_msg",
+            "payload": { "type": "agent_message", "info": { "last_token_usage": { "input_tokens": 9 } } }
+        });
+        assert!(token_info(&v).is_none());
+    }
+
+    #[test]
+    fn accepts_event_msg_token_count() {
+        let v = json!({
+            "type": "event_msg",
+            "payload": { "type": "token_count", "info": { "last_token_usage": { "input_tokens": 9 } } }
+        });
+        assert!(token_info(&v).is_some());
+    }
 }
 
 fn read_usage(v: &Value) -> Totals {

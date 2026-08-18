@@ -32,21 +32,39 @@ enum Commands {
     Weekly,
     /// 월간
     Monthly,
+    /// 소스 경로·파일 수 (전체 파싱 없음)
+    Doctor,
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if matches!(cli.command, Some(Commands::Doctor)) {
+        let probes = lcc::adapters::probe::probe_all();
+        print!("{}", lcc::adapters::probe::format_doctor(&probes));
+        return Ok(());
+    }
     let period = match cli.command {
         None | Some(Commands::Daily) => Period::Daily,
         Some(Commands::Weekly) => Period::Weekly,
         Some(Commands::Monthly) => Period::Monthly,
+        Some(Commands::Doctor) => unreachable!(),
     };
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
+    let header = if cli.fixture.is_none() {
+        Some(lcc::adapters::probe::format_header(
+            &lcc::adapters::probe::probe_all(),
+        ))
+    } else {
+        None
+    };
     let fx = if let Some(path) = cli.fixture.as_deref() {
         Fixture::load(path).with_context(|| format!("load fixture {}", path.display()))?
     } else {
         lcc::adapters::load_live().context("read local Claude/Codex/OpenCode/Grok logs")?
     };
-    print!("{}", report::render(&cfg, &fx, period)?);
+    print!(
+        "{}",
+        report::render(&cfg, &fx, period, header.as_deref())?
+    );
     Ok(())
 }

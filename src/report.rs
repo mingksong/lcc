@@ -316,7 +316,12 @@ fn token_cells(tokens: TokenBucket, api: f64) -> Vec<String> {
     ]
 }
 
-pub fn render(cfg: &Config, fx: &Fixture, period: Period) -> anyhow::Result<String> {
+pub fn render(
+    cfg: &Config,
+    fx: &Fixture,
+    period: Period,
+    extra_header: Option<&str>,
+) -> anyhow::Result<String> {
     let win = window_for(fx, period)?;
     let vendors = source_rows(fx, win)?;
     let models = model_rows(fx, win)?;
@@ -327,6 +332,10 @@ pub fn render(cfg: &Config, fx: &Fixture, period: Period) -> anyhow::Result<Stri
         &format!("사용량 · {}", period.title_ko()),
         &win.label(),
     ]));
+    if let Some(header) = extra_header {
+        out.push_str(header);
+        out.push('\n');
+    }
     out.push('\n');
 
     out.push_str("제조사별  (Cursor 경유분은 로컬 장부 없음)\n");
@@ -482,6 +491,19 @@ pub fn render(cfg: &Config, fx: &Fixture, period: Period) -> anyhow::Result<Stri
     ));
     out.push('\n');
 
+    let missing = models
+        .iter()
+        .filter(|m| pricing::cost_tagged(&m.model, 1, 0, 0, 0).1 == pricing::PriceOrigin::Missing)
+        .count();
+    out.push_str(&format!(
+        "정가 = {} 환산",
+        pricing::PriceOrigin::Table.label()
+    ));
+    if missing > 0 {
+        out.push_str(&format!(" · {}모델 {}", missing, pricing::PriceOrigin::Missing.label()));
+    }
+    out.push_str(" · 원장 없음\n\n");
+
     out.push_str("구독  ·  이 기간 정가 vs 월 요금\n");
     let mut plans = Source::ADAPTERS.to_vec();
     if !plans.contains(&Source::Grok) {
@@ -565,11 +587,12 @@ mod tests {
                 TokenBucket::new(1_000_000, 0, 4_000_000, 100_000),
             )],
         };
-        let text = render(&Config::bundled(), &fx, Period::Daily).unwrap();
+        let text = render(&Config::bundled(), &fx, Period::Daily, None).unwrap();
         assert!(text.contains("제조사별"));
         assert!(text.contains("Anthropic"));
         assert!(text.contains("모델별"));
         assert!(text.contains("opus-4-6"));
+        assert!(text.contains("정가 = 가격표"));
         assert!(text.contains("캐시읽기"));
         assert!(text.contains("본전") || text.contains("아직"));
         assert!(!text.contains("slice$"));
@@ -591,7 +614,7 @@ mod tests {
         let win = window_for(&fx, Period::Monthly).unwrap();
         assert_eq!(win.start.iso(), "2026-08-01");
         assert_eq!(win.end.iso(), "2026-08-31");
-        let text = render(&Config::bundled(), &fx, Period::Monthly).unwrap();
+        let text = render(&Config::bundled(), &fx, Period::Monthly, None).unwrap();
         assert!(text.contains("1일 – 31일"));
         assert!(text.contains("이번 달 주별"));
         assert!(text.contains("08-01–08-02"));

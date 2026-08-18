@@ -5,6 +5,7 @@ mod claude;
 mod codex;
 mod grok;
 mod opencode;
+pub mod probe;
 
 use std::collections::BTreeMap;
 
