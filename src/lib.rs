@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod blocks;
 pub mod compact;
 pub mod dateutil;
 pub mod pricing;

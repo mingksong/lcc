@@ -79,7 +79,7 @@
 | W4-1 | 영속 집계 캐시 (`~/.cache/lcc/` 또는 XDG). 원본 삭제돼도 지난 날 합계 유지 | **됨** `_planning/reports/60_W4_1.md` — 삭제된 날 input 유지, 남은 날은 라이브 |
 | W4-2 | Cursor: 공식 usage CSV sync (BRIEF 예외). 쿠키 금고 없이, 사용자가 준 파일/`CURSOR_CSV` 또는 최소 토큰 | **됨** `_planning/reports/61_W4_2.md` — 픽스처 CSV → Cursor 행+delta. 없으면 빈 칸+힌트. HTTP 0 |
 | W4-3 | `--group-by workspace` (Claude 프로젝트 슬러그 우선. 다른 소스는 있으면) | **됨** `_planning/reports/62_W4_3.md` — 레포별 한 표. 없으면 그 소스만 스킵. 기본 화면 불변 |
-| W4-4 | `lcc blocks` — Claude 5h 창 스냅샷(burn/남은 시간). 실시간 루프 없음 | 정적 표 한 장 |
+| W4-4 | `lcc blocks` — Claude 5h 창 스냅샷(burn/남은 시간). 실시간 루프 없음 | **됨** `_planning/reports/63_W4_4.md` — 정적 표 한 장, 픽스처 2창 잠김. `watch` 없음 |
 | W4-5 | `--watch N` — W2 캐시 안정 후에만. 기본 명령 아님 | N초마다 증분만 다시 그림 |
 | W4-6 | 구독 줄에 **로컬 본전 바** `정가/월정액 [====----]` | 벤더 API 없음. 이미 있는 두 숫자만 |
 
@@ -116,7 +116,7 @@ W5는 산식·캐시 키를 바꾸지 않는다. **렌더/윈도우 라벨**만.
 11. W4-1 영속 캐시
 12. W4-2 Cursor CSV
 13. W4-3 workspace
-14. W4-4 blocks
+14. W4-4 blocks **됨**
 15. W4-5 watch
 16. W4-6 본전 바
 17. **W5 refine** — 일/주/월 화면이 각자 기간에 맞게 (지금 하지 않음)

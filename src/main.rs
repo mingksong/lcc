@@ -89,6 +89,8 @@ enum Commands {
     Monthly,
     /// 소스 경로·파일 수 (전체 파싱 없음)
     Doctor,
+    /// Claude 5시간 창 스냅샷 (루프 없음)
+    Blocks,
 }
 
 fn main() -> Result<()> {
@@ -102,11 +104,14 @@ fn main() -> Result<()> {
         print!("  장부 {}일\n", lcc::adapters::ledger_day_count());
         return Ok(());
     }
+    if matches!(cli.command, Some(Commands::Blocks)) {
+        return run_blocks(&cli);
+    }
     let period = match cli.command {
         None | Some(Commands::Daily) => Period::Daily,
         Some(Commands::Weekly) => Period::Weekly,
         Some(Commands::Monthly) => Period::Monthly,
-        Some(Commands::Doctor) => unreachable!(),
+        Some(Commands::Doctor) | Some(Commands::Blocks) => unreachable!(),
     };
     let filter = filter_from_cli(&cli)?;
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
@@ -132,6 +137,27 @@ fn main() -> Result<()> {
         report::render_with(&cfg, &fx, period, header.as_deref(), &filter, today, style)?
     };
     print!("{out}");
+    Ok(())
+}
+
+fn run_blocks(cli: &Cli) -> Result<()> {
+    let cfg = Config::load(cli.config.as_deref()).context("load config")?;
+    let tz = resolve_timezone(cli.timezone.as_deref(), cfg.display.timezone.as_deref());
+    lcc::adapters::set_display_tz(tz);
+    let events = lcc::blocks::load(cli.fixture.as_deref())?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let blocks = lcc::blocks::identify(events, now);
+    let since = match cli.since.as_deref() {
+        Some(s) => Some(Ymd::parse(s).with_context(|| format!("--since {s}"))?),
+        None => None,
+    };
+    let blocks = lcc::blocks::filter_since(blocks, since, tz);
+    if cli.json {
+        print!("{}", lcc::blocks::render_json(&blocks));
+    } else {
+        let style = lcc::render::Style::detect(cli.compact);
+        print!("{}", lcc::blocks::render_table(&blocks, style, tz));
+    }
     Ok(())
 }
 
