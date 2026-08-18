@@ -99,9 +99,7 @@ fn parse_reader_at<R: BufRead>(reader: R, path: Option<&Path>, out: &mut Vec<Raw
         {
             continue;
         }
-        let ws = path_slug
-            .clone()
-            .or_else(|| jsonl_workspace(&v));
+        let ws = path_slug.clone().or_else(|| jsonl_workspace(&v));
         out.push(RawUse {
             date,
             source: Source::ClaudeCode,
@@ -115,10 +113,7 @@ fn parse_reader_at<R: BufRead>(reader: R, path: Option<&Path>, out: &mut Vec<Raw
 /// First segment after `projects/`. Empty / missing → None (skip, not "unknown").
 pub(crate) fn slug_from_path(path: &Path) -> Option<String> {
     let mut saw_projects = false;
-    for part in path
-        .components()
-        .filter_map(|c| c.as_os_str().to_str())
-    {
+    for part in path.components().filter_map(|c| c.as_os_str().to_str()) {
         if saw_projects {
             let part = part.trim();
             if part.is_empty() || part == "." || part == ".." {

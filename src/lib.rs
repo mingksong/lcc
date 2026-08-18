@@ -2,6 +2,7 @@ pub mod adapters;
 pub mod blocks;
 pub mod compact;
 pub mod dateutil;
+pub mod init;
 pub mod pricing;
 pub mod render;
 pub mod report;
@@ -15,7 +16,7 @@ pub use types::{Source, TokenBucket};
 
 /// One watch frame: reload fixture, redraw the monthly table. No sleep.
 pub fn tick(fixture: &std::path::Path) -> anyhow::Result<String> {
-    let cfg = subscription::Config::load(None)?;
+    let cfg = subscription::Config::load(None).unwrap_or_else(|_| subscription::Config::bundled());
     let fx = subscription::Fixture::load(fixture)?;
     let today = adapters::display_tz().today();
     report::render_with(

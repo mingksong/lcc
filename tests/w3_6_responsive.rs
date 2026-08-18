@@ -2,6 +2,9 @@ use std::process::Command;
 
 fn run(args: &[&str], env: &[(&str, &str)]) -> std::process::Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lcc"));
+    if !args.iter().any(|a| *a == "--config") {
+        cmd.args(["--config", "example.lcc.toml"]);
+    }
     cmd.args(args);
     for (k, v) in env {
         cmd.env(k, v);
@@ -32,7 +35,9 @@ fn has_table_box(s: &str) -> bool {
 
 fn col_headers(text: &str) -> String {
     text.lines()
-        .filter(|l| l.contains("정가") && (l.contains("제조사") || l.contains("모델") || l.contains("주")))
+        .filter(|l| {
+            l.contains("정가") && (l.contains("제조사") || l.contains("모델") || l.contains("주"))
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -107,10 +112,7 @@ fn json_stays_json_with_compact() {
 #[test]
 fn no_color_strips_emphasis() {
     let painted = monthly(&[], &[("COLUMNS", "200"), ("FORCE_COLOR", "1")]);
-    let plain = monthly(
-        &["--no-color"],
-        &[("COLUMNS", "200"), ("FORCE_COLOR", "1")],
-    );
+    let plain = monthly(&["--no-color"], &[("COLUMNS", "200"), ("FORCE_COLOR", "1")]);
     assert!(
         !plain.contains('\u{1b}'),
         "--no-color still has ansi:\n{plain}"

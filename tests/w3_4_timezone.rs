@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lcc"))
-        .args(args)
-        .output()
-        .expect("run lcc")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lcc"));
+    if !args.iter().any(|a| *a == "--config") {
+        cmd.args(["--config", "example.lcc.toml"]);
+    }
+    cmd.args(args).output().expect("run lcc")
 }
 
 fn write_cfg(timezone: &str) -> PathBuf {

@@ -223,7 +223,11 @@ pub fn table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>], style: St
 
     let mut out = String::new();
     out.push_str(&border('┌', '┬', '┐', &widths));
-    out.push_str(&line(headers.iter().map(|s| s.to_string()).collect(), aligns, &widths));
+    out.push_str(&line(
+        headers.iter().map(|s| s.to_string()).collect(),
+        aligns,
+        &widths,
+    ));
     out.push_str(&border('├', '┼', '┤', &widths));
     for (idx, row) in rows.iter().enumerate() {
         let cells: Vec<String> = (0..cols)
@@ -238,7 +242,12 @@ pub fn table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>], style: St
     out
 }
 
-fn plain_table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>], widths: &[usize]) -> String {
+fn plain_table(
+    headers: &[&str],
+    aligns: &[Align],
+    rows: &[Vec<String>],
+    widths: &[usize],
+) -> String {
     let cols = headers.len();
     let mut out = String::new();
     out.push_str(&plain_line(
@@ -346,7 +355,9 @@ mod tests {
             &[vec!["x".into(), "$12.45".into()]],
             sample_style(false, false, None),
         );
-        for ch in ['┌', '┐', '│', '─', '╭', '╮', '╰', '╯', '┬', '┴', '┼', '├', '┤'] {
+        for ch in [
+            '┌', '┐', '│', '─', '╭', '╮', '╰', '╯', '┬', '┴', '┼', '├', '┤',
+        ] {
             assert!(!text.contains(ch), "plain still has {ch}: {text}");
         }
         assert!(text.contains("$12.45"));

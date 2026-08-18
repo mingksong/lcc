@@ -257,14 +257,11 @@ pub(crate) fn to_fixture(events: Vec<RawUse>) -> Fixture {
             let mut sources = std::collections::HashMap::new();
             let mut grouped: BTreeMap<Source, Vec<FixtureLine>> = BTreeMap::new();
             for (source, model, workspace, tokens) in rows {
-                grouped
-                    .entry(source)
-                    .or_default()
-                    .push(FixtureLine {
-                        model,
-                        tokens,
-                        workspace,
-                    });
+                grouped.entry(source).or_default().push(FixtureLine {
+                    model,
+                    tokens,
+                    workspace,
+                });
             }
             for source in Source::LIVE {
                 match grouped.remove(&source) {

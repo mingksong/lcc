@@ -1,10 +1,11 @@
 use std::process::Command;
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lcc"))
-        .args(args)
-        .output()
-        .expect("run lcc")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lcc"));
+    if !args.iter().any(|a| *a == "--config") {
+        cmd.args(["--config", "example.lcc.toml"]);
+    }
+    cmd.args(args).output().expect("run lcc")
 }
 
 fn stdout_ok(args: &[&str]) -> String {
@@ -28,12 +29,7 @@ fn default_monthly_has_no_tree_and_keeps_two_tables() {
 
 #[test]
 fn breakdown_prints_tree_under_vendor() {
-    let stdout = stdout_ok(&[
-        "monthly",
-        "--fixture",
-        "fixtures/month.json",
-        "--breakdown",
-    ]);
+    let stdout = stdout_ok(&["monthly", "--fixture", "fixtures/month.json", "--breakdown"]);
     assert!(stdout.contains("└─ opus-4-6"));
     assert!(stdout.contains("└─ sonnet-4-6"));
     assert!(stdout.contains("└─ terra"));
@@ -51,7 +47,10 @@ fn default_json_omits_vendor_models() {
     let stdout = stdout_ok(&["monthly", "--json", "--fixture", "fixtures/month.json"]);
     assert!(stdout.contains("\"models\""));
     let after_vendors = stdout.split("\"vendors\"").nth(1).expect("vendors");
-    let before_top_models = after_vendors.split("\"models\"").next().expect("top models");
+    let before_top_models = after_vendors
+        .split("\"models\"")
+        .next()
+        .expect("top models");
     assert!(
         !before_top_models.contains("\"models\""),
         "default vendors must omit nested models: {before_top_models}"

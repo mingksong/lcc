@@ -3,10 +3,11 @@ use std::process::Command;
 use std::time::Instant;
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lcc"))
-        .args(args)
-        .output()
-        .expect("run lcc")
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lcc"));
+    if !args.iter().any(|a| *a == "--config") {
+        cmd.args(["--config", "example.lcc.toml"]);
+    }
+    cmd.args(args).output().expect("run lcc")
 }
 
 fn stdout_ok(args: &[&str]) -> (String, String) {
@@ -43,7 +44,13 @@ fn default_monthly_fixture_has_no_sleep_or_watch() {
 
 #[test]
 fn watch_zero_rejected() {
-    let out = run(&["monthly", "--watch", "0", "--fixture", "fixtures/month.json"]);
+    let out = run(&[
+        "monthly",
+        "--watch",
+        "0",
+        "--fixture",
+        "fixtures/month.json",
+    ]);
     assert_eq!(out.status.code().unwrap_or(0), 2);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("--watch"));
@@ -52,12 +59,7 @@ fn watch_zero_rejected() {
 
 #[test]
 fn watch_negative_rejected() {
-    let out = run(&[
-        "monthly",
-        "--watch=-1",
-        "--fixture",
-        "fixtures/month.json",
-    ]);
+    let out = run(&["monthly", "--watch=-1", "--fixture", "fixtures/month.json"]);
     assert_eq!(out.status.code().unwrap_or(0), 2);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("--watch"));

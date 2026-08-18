@@ -1,4 +1,4 @@
-# Copy to $XDG_CONFIG_HOME/lcc/lcc.toml (or pass --config).
+# Example only. First run: `lcc init` (or copy this to $XDG_CONFIG_HOME/lcc/lcc.toml).
 
 [subscriptions]
 claude_code = { usd_per_month = 200, accounts = 1 }

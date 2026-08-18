@@ -95,6 +95,30 @@ enum Commands {
     Doctor,
     /// Claude 5시간 창 스냅샷
     Blocks,
+    /// 구독 플랜을 묻고 ~/.config/lcc/lcc.toml 에 저장
+    Init {
+        /// 이미 있으면 덮어씀
+        #[arg(long)]
+        force: bool,
+        /// 저장하지 않고 toml만 출력
+        #[arg(long)]
+        print: bool,
+        /// Claude Code 월 요금. `200` · `200x2` · `none`
+        #[arg(long, value_name = "USD|USDxN")]
+        claude_code: Option<String>,
+        /// Codex 월 요금
+        #[arg(long, value_name = "USD|USDxN")]
+        codex: Option<String>,
+        /// Cursor 월 요금
+        #[arg(long, value_name = "USD|USDxN")]
+        cursor: Option<String>,
+        /// OpenCode 월 요금
+        #[arg(long, value_name = "USD|USDxN")]
+        opencode: Option<String>,
+        /// Grok 월 요금
+        #[arg(long, value_name = "USD|USDxN")]
+        grok: Option<String>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -106,6 +130,31 @@ fn main() -> Result<()> {
         eprintln!("lcc: --json --watch is not supported");
         std::process::exit(2);
     }
+    if let Some(Commands::Init {
+        force,
+        print,
+        claude_code,
+        codex,
+        cursor,
+        opencode,
+        grok,
+    }) = &cli.command
+    {
+        if cli.watch.is_some() {
+            eprintln!("lcc: --watch is only for daily, weekly, monthly, blocks");
+            std::process::exit(2);
+        }
+        return lcc::init::run(lcc::init::InitArgs {
+            force: *force,
+            print_only: *print,
+            dest: cli.config.clone(),
+            claude_code: claude_code.clone(),
+            codex: codex.clone(),
+            cursor: cursor.clone(),
+            opencode: opencode.clone(),
+            grok: grok.clone(),
+        });
+    }
     if matches!(cli.command, Some(Commands::Doctor)) {
         if cli.watch.is_some() {
             eprintln!("lcc: --watch is only for daily, weekly, monthly, blocks");
@@ -114,6 +163,11 @@ fn main() -> Result<()> {
         let probes = lcc::adapters::probe::probe_all();
         print!("{}", lcc::adapters::probe::format_doctor(&probes));
         print!("  장부 {}일\n", lcc::adapters::ledger_day_count());
+        match lcc::subscription::default_config_path() {
+            Some(p) if p.exists() => print!("  구독 {}\n", p.display()),
+            Some(_) => print!("  구독 없음 — lcc init\n"),
+            None => print!("  구독 없음 — lcc init\n"),
+        }
         return Ok(());
     }
     match cli.watch.as_deref() {
@@ -157,10 +211,12 @@ fn paint(cli: &Cli) -> Result<String> {
         None | Some(Commands::Daily) => Period::Daily,
         Some(Commands::Weekly) => Period::Weekly,
         Some(Commands::Monthly) => Period::Monthly,
-        Some(Commands::Doctor) | Some(Commands::Blocks) => unreachable!(),
+        Some(Commands::Doctor) | Some(Commands::Blocks) | Some(Commands::Init { .. }) => {
+            unreachable!()
+        }
     };
     let filter = filter_from_cli(cli)?;
-    let cfg = Config::load(cli.config.as_deref()).context("load config")?;
+    let cfg = lcc::init::maybe_first_run(cli.config.as_deref(), cli.json)?;
     let tz = resolve_timezone(cli.timezone.as_deref(), cfg.display.timezone.as_deref());
     lcc::adapters::set_display_tz(tz);
     let header = if cli.json || cli.fixture.is_some() {
@@ -185,8 +241,11 @@ fn paint(cli: &Cli) -> Result<String> {
 }
 
 fn paint_blocks(cli: &Cli) -> Result<String> {
-    let cfg = Config::load(cli.config.as_deref()).context("load config")?;
-    let tz = resolve_timezone(cli.timezone.as_deref(), cfg.display.timezone.as_deref());
+    let tz_from_cfg = match Config::load(cli.config.as_deref()) {
+        Ok(cfg) => cfg.display.timezone,
+        Err(_) => None,
+    };
+    let tz = resolve_timezone(cli.timezone.as_deref(), tz_from_cfg.as_deref());
     lcc::adapters::set_display_tz(tz);
     let events = lcc::blocks::load(cli.fixture.as_deref())?;
     let now = chrono::Utc::now().timestamp_millis();

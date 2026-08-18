@@ -13,8 +13,18 @@ const BUNDLED_CONFIG: &str = include_str!("../example.lcc.toml");
 pub enum ConfigError {
     #[error("config: {0}")]
     Parse(String),
+    #[error("no config at {} — run `lcc init`", path.display())]
+    Missing { path: std::path::PathBuf },
+    #[error("cannot find config path (set HOME or XDG_CONFIG_HOME, or pass --config)")]
+    NoHome,
     #[error("read {}: {source}", path.display())]
     Io {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("write {}: {source}", path.display())]
+    Write {
         path: std::path::PathBuf,
         #[source]
         source: std::io::Error,
@@ -23,6 +33,7 @@ pub enum ConfigError {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Plan {
+    #[serde(default)]
     pub usd_per_month: f64,
     #[serde(default = "default_accounts")]
     pub accounts: u32,
@@ -30,16 +41,31 @@ pub struct Plan {
     pub include_in_total: bool,
 }
 
+impl Default for Plan {
+    fn default() -> Self {
+        Self {
+            usd_per_month: 0.0,
+            accounts: 1,
+            include_in_total: false,
+        }
+    }
+}
+
 fn default_accounts() -> u32 {
     1
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Subscriptions {
+    #[serde(default)]
     pub claude_code: Plan,
+    #[serde(default)]
     pub codex: Plan,
+    #[serde(default)]
     pub cursor: Plan,
+    #[serde(default)]
     pub opencode: Plan,
+    #[serde(default)]
     pub grok: Plan,
 }
 
@@ -65,23 +91,39 @@ impl Config {
     }
 
     pub fn load(path: Option<&Path>) -> Result<Self, ConfigError> {
-        if let Some(path) = path {
-            let src = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
+        let path = match path {
+            Some(path) => path.to_path_buf(),
+            None => default_config_path().ok_or(ConfigError::NoHome)?,
+        };
+        if !path.exists() {
+            return Err(ConfigError::Missing { path });
+        }
+        let src = std::fs::read_to_string(&path).map_err(|source| ConfigError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        Self::parse(&src)
+    }
+
+    pub fn default_exists() -> bool {
+        default_config_path().is_some_and(|p| p.exists())
+    }
+
+    pub fn render_toml(&self) -> String {
+        render_toml(self)
+    }
+
+    pub fn write(&self, path: &Path) -> Result<(), ConfigError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| ConfigError::Write {
                 path: path.to_path_buf(),
                 source,
             })?;
-            return Self::parse(&src);
         }
-        if let Some(default) = default_config_path() {
-            if default.exists() {
-                let src = std::fs::read_to_string(&default).map_err(|source| ConfigError::Io {
-                    path: default,
-                    source,
-                })?;
-                return Self::parse(&src);
-            }
-        }
-        Ok(Self::bundled())
+        std::fs::write(path, self.render_toml()).map_err(|source| ConfigError::Write {
+            path: path.to_path_buf(),
+            source,
+        })
     }
 
     pub fn plan(&self, source: Source) -> &Plan {
@@ -103,6 +145,53 @@ pub fn default_config_path() -> Option<std::path::PathBuf> {
     }
     let home = std::env::var_os("HOME")?;
     Some(std::path::PathBuf::from(home).join(".config/lcc/lcc.toml"))
+}
+
+fn fmt_usd(usd: f64) -> String {
+    if usd.fract() == 0.0 && usd.abs() < 1e12 {
+        format!("{}", usd as i64)
+    } else {
+        format!("{usd}")
+    }
+}
+
+fn render_plan_inline(plan: &Plan, grok: bool) -> String {
+    let mut s = format!(
+        "{{ usd_per_month = {}, accounts = {}",
+        fmt_usd(plan.usd_per_month),
+        plan.accounts.max(1)
+    );
+    if grok {
+        s.push_str(&format!(
+            ", include_in_total = {}",
+            if plan.usd_per_month > 0.0 {
+                plan.include_in_total
+            } else {
+                false
+            }
+        ));
+    }
+    s.push_str(" }");
+    s
+}
+
+fn render_toml(cfg: &Config) -> String {
+    let s = &cfg.subscriptions;
+    format!(
+        "# written by `lcc init`. 다시 바꾸려면 lcc init\n\
+         \n\
+         [subscriptions]\n\
+         claude_code = {}\n\
+         codex = {}\n\
+         cursor = {}\n\
+         opencode = {}\n\
+         grok = {}\n",
+        render_plan_inline(&s.claude_code, false),
+        render_plan_inline(&s.codex, false),
+        render_plan_inline(&s.cursor, false),
+        render_plan_inline(&s.opencode, false),
+        render_plan_inline(&s.grok, true),
+    )
 }
 
 /// `sub(s) = usd_per_month * accounts`
@@ -436,6 +525,24 @@ mod tests {
         let cfg = Config::bundled();
         assert_close(sub_of(&cfg, Source::ClaudeCode), 200.0);
         assert_close(sub_of(&cfg, Source::Opencode), 10.0);
+    }
+
+    #[test]
+    fn render_toml_roundtrips() {
+        let cfg = Config::bundled();
+        let again = Config::parse(&cfg.render_toml()).unwrap();
+        assert_close(sub_of(&again, Source::ClaudeCode), 200.0);
+        assert_close(sub_of(&again, Source::Opencode), 10.0);
+        assert_close(sub_of(&again, Source::Grok), 300.0);
+        assert!(again.subscriptions.grok.include_in_total);
+    }
+
+    #[test]
+    fn missing_plan_keys_default_to_zero() {
+        let cfg = Config::parse("[subscriptions]\nclaude_code = { usd_per_month = 20 }\n").unwrap();
+        assert_close(sub_of(&cfg, Source::ClaudeCode), 20.0);
+        assert_close(sub_of(&cfg, Source::Codex), 0.0);
+        assert_close(sub_of(&cfg, Source::Grok), 0.0);
     }
 
     #[test]

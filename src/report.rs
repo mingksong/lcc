@@ -423,11 +423,7 @@ fn slot_label(a: Ymd, b: Ymd) -> String {
 
 fn slots(period: Period, win: Window) -> Vec<(String, Ymd, Ymd)> {
     match period {
-        Period::Daily | Period::Weekly => win
-            .days()
-            .into_iter()
-            .map(|d| (d.iso(), d, d))
-            .collect(),
+        Period::Daily | Period::Weekly => win.days().into_iter().map(|d| (d.iso(), d, d)).collect(),
         Period::Monthly => win
             .weeks()
             .into_iter()
@@ -447,7 +443,9 @@ pub fn source_rows_in(
 ) -> anyhow::Result<Vec<(Source, TokenBucket, f64)>> {
     let mut map: BTreeMap<Source, (TokenBucket, f64)> = BTreeMap::new();
     for line in collect_lines(fx, win, wanted)? {
-        let e = map.entry(line.source).or_insert((TokenBucket::default(), 0.0));
+        let e = map
+            .entry(line.source)
+            .or_insert((TokenBucket::default(), 0.0));
         e.0.add(line.tokens);
         e.1 += pricing::cost_lenient(
             line.model,
@@ -483,7 +481,9 @@ pub fn bucket_rows_in(
             if d < a || d > b {
                 continue;
             }
-            let e = per.entry(line.source).or_insert((TokenBucket::default(), 0.0));
+            let e = per
+                .entry(line.source)
+                .or_insert((TokenBucket::default(), 0.0));
             e.0.add(line.tokens);
             e.1 += pricing::cost_lenient(
                 line.model,
@@ -783,7 +783,13 @@ pub fn render_with(
             let seen = kept.iter().any(|l| l.source == source);
             api_by_source.insert(source, seen.then_some(sum));
         }
-        out.push_str(&format_price_and_subs(cfg, &models, wanted, &api_by_source, win));
+        out.push_str(&format_price_and_subs(
+            cfg,
+            &models,
+            wanted,
+            &api_by_source,
+            win,
+        ));
         return Ok(out);
     }
 
@@ -806,7 +812,12 @@ pub fn render_with(
     model_heads.extend_from_slice(token_headers(style));
     let mut model_aligns = vec![Align::Left, Align::Left];
     model_aligns.extend_from_slice(token_aligns(style));
-    out.push_str(&render::table(&model_heads, &model_aligns, &model_table, style));
+    out.push_str(&render::table(
+        &model_heads,
+        &model_aligns,
+        &model_table,
+        style,
+    ));
     out.push('\n');
 
     let bucket_head = match period {
@@ -871,7 +882,12 @@ pub fn render_with(
     }
     bucket_heads.push("정가");
     bucket_aligns.push(Align::Right);
-    out.push_str(&render::table(&bucket_heads, &bucket_aligns, &bucket_table, style));
+    out.push_str(&render::table(
+        &bucket_heads,
+        &bucket_aligns,
+        &bucket_table,
+        style,
+    ));
     out.push('\n');
 
     let missing = models
@@ -883,7 +899,11 @@ pub fn render_with(
         pricing::PriceOrigin::Table.label()
     ));
     if missing > 0 {
-        out.push_str(&format!(" · {}모델 {}", missing, pricing::PriceOrigin::Missing.label()));
+        out.push_str(&format!(
+            " · {}모델 {}",
+            missing,
+            pricing::PriceOrigin::Missing.label()
+        ));
     }
     out.push_str(" · 원장 없음\n\n");
 
@@ -1305,8 +1325,15 @@ mod tests {
             assert!(tokens.input < all.input, "{source} should shrink");
         }
 
-        let text = render_filtered(&Config::bundled(), &fx, Period::Monthly, None, &filter, today())
-            .unwrap();
+        let text = render_filtered(
+            &Config::bundled(),
+            &fx,
+            Period::Monthly,
+            None,
+            &filter,
+            today(),
+        )
+        .unwrap();
         assert!(text.contains("08-17 – 08-21"));
         assert!(!text.contains("1일 – 31일"));
         assert!(!text.contains("08-03"));
@@ -1329,8 +1356,15 @@ mod tests {
         assert_eq!(win.days().len(), 7);
         assert!(win.contains(today()));
 
-        let text = render_filtered(&Config::bundled(), &fx, Period::Monthly, None, &filter, today())
-            .unwrap();
+        let text = render_filtered(
+            &Config::bundled(),
+            &fx,
+            Period::Monthly,
+            None,
+            &filter,
+            today(),
+        )
+        .unwrap();
         assert!(text.contains("08-12 – 08-18"));
         assert!(!text.contains("1일 – 31일"));
         assert!(!text.contains("08-03"));
@@ -1346,8 +1380,15 @@ mod tests {
             sources: Some(vec![Source::ClaudeCode]),
             ..Filter::none()
         };
-        let text = render_filtered(&Config::bundled(), &fx, Period::Monthly, None, &filter, today())
-            .unwrap();
+        let text = render_filtered(
+            &Config::bundled(),
+            &fx,
+            Period::Monthly,
+            None,
+            &filter,
+            today(),
+        )
+        .unwrap();
         assert!(text.contains("Anthropic"));
         assert!(text.contains("opus-4-6") || text.contains("sonnet-4-6"));
         assert!(!text.contains("OpenAI"));
@@ -1402,7 +1443,14 @@ mod tests {
             assert!(v[key].is_array(), "{key}");
         }
         let row = &v["vendors"][0];
-        for key in ["input", "output", "cache_read", "cache_write", "hit", "api_usd"] {
+        for key in [
+            "input",
+            "output",
+            "cache_read",
+            "cache_write",
+            "hit",
+            "api_usd",
+        ] {
             assert!(row.get(key).is_some(), "vendor.{key}");
         }
         let sub = &v["subscriptions"][0];
@@ -1481,9 +1529,7 @@ mod tests {
         let v = json_monthly(Filter::none(), today());
         assert_eq!(v["timezone"], "local");
 
-        crate::adapters::set_display_tz(
-            crate::adapters::DisplayTz::parse("Asia/Seoul").unwrap(),
-        );
+        crate::adapters::set_display_tz(crate::adapters::DisplayTz::parse("Asia/Seoul").unwrap());
         let _g = TzReset;
         let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
         assert!(text.contains("사용량 · 월간 · Asia/Seoul"));
@@ -1685,7 +1731,10 @@ mod tests {
 
     fn col_headers(text: &str) -> String {
         text.lines()
-            .filter(|l| l.contains("정가") && (l.contains("제조사") || l.contains("모델") || l.contains("주")))
+            .filter(|l| {
+                l.contains("정가")
+                    && (l.contains("제조사") || l.contains("모델") || l.contains("주"))
+            })
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -1699,9 +1748,18 @@ mod tests {
         ] {
             let text = monthly_with(style);
             let heads = col_headers(&text);
-            assert!(!heads.contains("캐시쓰기"), "still has 캐시쓰기: {style:?}\n{heads}");
-            assert!(!heads.contains("캐시읽기"), "still has 캐시읽기: {style:?}\n{heads}");
-            assert!(!heads.contains("히트"), "still has 히트: {style:?}\n{heads}");
+            assert!(
+                !heads.contains("캐시쓰기"),
+                "still has 캐시쓰기: {style:?}\n{heads}"
+            );
+            assert!(
+                !heads.contains("캐시읽기"),
+                "still has 캐시읽기: {style:?}\n{heads}"
+            );
+            assert!(
+                !heads.contains("히트"),
+                "still has 히트: {style:?}\n{heads}"
+            );
             assert!(heads.contains("입력"));
             assert!(heads.contains("출력"));
             assert!(heads.contains("정가"));
@@ -1724,7 +1782,8 @@ mod tests {
     #[test]
     fn plain_has_no_table_box() {
         let text = monthly_with(style_at(None, false, false));
-        for ch in ['┌', '┐', '│', '╭', '╮', '╰', '╯', '┬', '┴', '┼', '├', '┤'] {
+        for ch in ['┌', '┐', '│', '╭', '╮', '╰', '╯', '┬', '┴', '┼', '├', '┤']
+        {
             assert!(!text.contains(ch), "plain still has {ch}");
         }
         assert!(text.contains("제조사별"));
@@ -2081,7 +2140,10 @@ mod tests {
         assert_eq!(weekly["start"], "2026-08-01");
         assert_eq!(weekly["end"], "2026-08-31");
         let wlabels = bucket_labels(&weekly);
-        assert!(wlabels.len() >= 10, "weekly+month window is days: {wlabels:?}");
+        assert!(
+            wlabels.len() >= 10,
+            "weekly+month window is days: {wlabels:?}"
+        );
         assert!(week_range_count(&wlabels.join("\n")) < 4);
         assert!(!wlabels.iter().any(|l| l == "08-17–08-23"));
     }

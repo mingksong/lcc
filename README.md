@@ -4,6 +4,7 @@
 
 ```
 curl -fsSL https://github.com/mingksong/lcc/releases/latest/download/install.sh | sh
+lcc init
 lcc doctor
 lcc monthly
 ```
@@ -12,9 +13,9 @@ lcc monthly
 
 ## 설정
 
-`example.lcc.toml`을 `~/.config/lcc/lcc.toml`로 복사하거나 `--config`로 경로를 넘긴다.
+첫 실행은 `lcc init`. 쓰는 구독을 물은 뒤 `~/.config/lcc/lcc.toml`에 저장한다. `--config`로 경로를 넘기거나, 예제 `example.lcc.toml`을 복사해도 된다.
 
-기본 월정액: Claude Code / Codex / Cursor $200, OpenCode $10, Grok $300. `accounts`는 좌석 수.
+`accounts`는 좌석 수. 안 쓰는 제품은 `none` 또는 `$0`.
 
 ## Cursor
 
@@ -32,6 +33,7 @@ lcc monthly
 lcc --help
 ```
 
+- `init` — 구독 플랜 (`--claude-code 200x2` 처럼 비대화형도 가능)
 - `daily` / `weekly` / `monthly` — 일·주·월
 - `doctor` — 소스 경로와 파일 수
 - `blocks` — Claude 5시간 창 스냅샷
