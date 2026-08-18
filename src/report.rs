@@ -43,6 +43,8 @@ pub struct Filter {
     pub since: Option<Ymd>,
     pub until: Option<Ymd>,
     pub sources: Option<Vec<Source>>,
+    /// Nest `└─ model` rows under each vendor. Default screen stays two tables.
+    pub breakdown: bool,
 }
 
 impl Filter {
@@ -488,6 +490,13 @@ pub fn render_filtered(
         let mut row = vec![source.vendor().to_string()];
         row.extend(token_cells(*tokens, *api));
         vendor_table.push(row);
+        if filter.breakdown {
+            for model in models.iter().filter(|m| m.source == *source) {
+                let mut row = vec![format!("└─ {}", render::short_model(&model.model))];
+                row.extend(token_cells(model.tokens, model.api));
+                vendor_table.push(row);
+            }
+        }
     }
     if vendor_table.is_empty() {
         vendor_table.push(vec![
@@ -694,6 +703,8 @@ struct JsonVendor {
     vendor: String,
     #[serde(flatten)]
     metrics: JsonMetrics,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    models: Option<Vec<JsonModel>>,
 }
 
 #[derive(Serialize)]
@@ -775,10 +786,21 @@ pub fn render_json(
         start: win.start.iso(),
         end: win.end.iso(),
         vendors: vendors
-            .into_iter()
+            .iter()
             .map(|(source, tokens, api)| JsonVendor {
                 vendor: source.vendor().to_string(),
-                metrics: JsonMetrics::from_tokens(tokens, api),
+                metrics: JsonMetrics::from_tokens(*tokens, *api),
+                models: filter.breakdown.then(|| {
+                    models
+                        .iter()
+                        .filter(|row| row.source == *source)
+                        .map(|row| JsonModel {
+                            model: row.model.clone(),
+                            vendor: row.source.vendor().to_string(),
+                            metrics: JsonMetrics::from_tokens(row.tokens, row.api),
+                        })
+                        .collect()
+                }),
             })
             .collect(),
         models: models
@@ -1174,5 +1196,118 @@ mod tests {
         assert_eq!(a, b);
         assert!(!a.contains("Asia/Seoul"));
         assert!(!a.contains("UTC"));
+    }
+
+    fn filter_breakdown() -> Filter {
+        Filter {
+            breakdown: true,
+            ..Filter::none()
+        }
+    }
+
+    #[test]
+    fn default_monthly_has_no_tree_and_keeps_model_table() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        assert!(!text.contains("└─ "));
+        assert!(text.contains("제조사별"));
+        assert!(text.contains("모델별"));
+        assert!(text.contains("opus-4-6"));
+        assert!(text.contains("Anthropic"));
+    }
+
+    #[test]
+    fn breakdown_nests_models_under_vendor_keeps_model_table() {
+        let text = render_filtered(
+            &Config::bundled(),
+            &month_fx(),
+            Period::Monthly,
+            None,
+            &filter_breakdown(),
+            today(),
+        )
+        .unwrap();
+        assert!(text.contains("└─ opus-4-6"));
+        assert!(text.contains("└─ sonnet-4-6"));
+        assert!(text.contains("└─ terra"));
+        assert!(text.contains("└─ luna"));
+        assert!(text.contains("└─ sol"));
+        assert!(text.contains("└─ grok-4.6"));
+        assert!(text.contains("모델별"));
+        let vendor_sec = text.split("모델별").next().unwrap();
+        assert!(vendor_sec.contains("└─ opus-4-6"));
+        let anthro_at = vendor_sec.find("Anthropic").expect("vendor Anthropic");
+        let openai_at = vendor_sec.find("OpenAI").expect("vendor OpenAI");
+        let opus_at = vendor_sec.find("└─ opus-4-6").expect("opus tree");
+        assert!(anthro_at < opus_at && opus_at < openai_at);
+        let model_sec = text.split("모델별").nth(1).unwrap();
+        assert!(!model_sec.contains("└─ "));
+    }
+
+    #[test]
+    fn default_json_vendors_omit_nested_models() {
+        let v = json_monthly(Filter::none(), today());
+        for row in v["vendors"].as_array().unwrap() {
+            assert!(row.get("models").is_none(), "{row}");
+        }
+        assert!(v["models"].is_array());
+        assert!(!v["models"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn breakdown_json_nests_models_under_vendors() {
+        let v = json_monthly(filter_breakdown(), today());
+        assert!(v["models"].is_array());
+        assert!(v["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["model"] == "claude-opus-4-6"));
+        let vendors = v["vendors"].as_array().unwrap();
+        let anthro = vendors.iter().find(|r| r["vendor"] == "Anthropic").unwrap();
+        let kids = anthro["models"].as_array().unwrap();
+        assert!(kids.iter().any(|m| m["model"] == "claude-opus-4-6"));
+        assert!(kids.iter().any(|m| m["model"] == "claude-sonnet-4-6"));
+        for kid in kids {
+            assert_eq!(kid["vendor"], "Anthropic");
+            assert!(kid.get("input").is_some());
+            assert!(kid.get("api_usd").is_some());
+        }
+        let openai = vendors.iter().find(|r| r["vendor"] == "OpenAI").unwrap();
+        let names: Vec<_> = openai["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m["model"].as_str())
+            .collect();
+        assert!(names.iter().any(|n| n.contains("terra")));
+        assert!(names.iter().any(|n| n.contains("luna")));
+        assert!(names.iter().any(|n| n.contains("sol")));
+    }
+
+    #[test]
+    fn breakdown_respects_source_filter() {
+        let filter = Filter {
+            breakdown: true,
+            sources: Some(vec![Source::ClaudeCode]),
+            ..Filter::none()
+        };
+        let text = render_filtered(
+            &Config::bundled(),
+            &month_fx(),
+            Period::Monthly,
+            None,
+            &filter,
+            today(),
+        )
+        .unwrap();
+        assert!(text.contains("└─ opus-4-6"));
+        assert!(text.contains("└─ sonnet-4-6"));
+        assert!(!text.contains("└─ terra"));
+        assert!(!text.contains("OpenAI"));
+        let v = json_monthly(filter, today());
+        assert_eq!(vendors_of(&v), vec!["Anthropic"]);
+        let kids = v["vendors"][0]["models"].as_array().unwrap();
+        assert!(kids.iter().all(|m| m["vendor"] == "Anthropic"));
+        assert!(!v.to_string().contains("OpenAI"));
     }
 }

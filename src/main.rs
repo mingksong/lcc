@@ -55,6 +55,10 @@ struct Cli {
     #[arg(long, global = true, value_name = "IANA")]
     timezone: Option<String>,
 
+    /// 제조사 합계 아래 `└─` 모델 행. 없으면 지금 화면
+    #[arg(long, global = true)]
+    breakdown: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -171,5 +175,6 @@ fn filter_from_cli(cli: &Cli) -> Result<Filter> {
         filter.until = Some(Ymd::parse(s).with_context(|| format!("--until {s}"))?);
     }
     filter.sources = merge_sources(cli.source.as_deref(), cli.vendor.as_deref())?;
+    filter.breakdown = cli.breakdown;
     Ok(filter)
 }
