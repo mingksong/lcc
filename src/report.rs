@@ -160,6 +160,43 @@ pub fn break_even(api: Option<f64>, monthly: f64) -> BreakEven {
     }
 }
 
+const BAR_W: usize = 10;
+
+/// Local ratio only. No vendor quota. None → no bar.
+fn fill_of(api: Option<f64>, slice: f64) -> Option<f64> {
+    let api = api?;
+    if slice <= 0.0 || !slice.is_finite() || !api.is_finite() {
+        return None;
+    }
+    Some((api / slice).clamp(0.0, 1.0))
+}
+
+/// ASCII only. `--no-color` does not change glyphs.
+fn ascii_bar(fill: Option<f64>) -> String {
+    let Some(fill) = fill else {
+        return String::new();
+    };
+    let n = (fill * BAR_W as f64).round().clamp(0.0, BAR_W as f64) as usize;
+    format!(" [{}{}]", "=".repeat(n), "-".repeat(BAR_W - n))
+}
+
+fn format_sub_line(source: Source, api: Option<f64>, monthly: f64, slice: f64) -> String {
+    let be = break_even(api, monthly);
+    let used = match (be, api) {
+        (BreakEven::Missing, _) => "없음".to_string(),
+        (_, Some(v)) => render::money(v),
+        (_, None) => "없음".to_string(),
+    };
+    format!(
+        "  {}  {:>8}  /  월 {:<8}  {}{}\n",
+        render::pad_name(source.vendor(), 12),
+        used,
+        render::money(monthly),
+        be.mark(),
+        ascii_bar(fill_of(api, slice)),
+    )
+}
+
 struct LineRef<'a> {
     date: &'a str,
     source: Source,
@@ -600,6 +637,7 @@ fn format_price_and_subs(
     models: &[ModelRow],
     wanted: Option<&[Source]>,
     api_by_source: &BTreeMap<Source, Option<f64>>,
+    win: Window,
 ) -> String {
     let mut out = String::new();
     let missing = models
@@ -620,22 +658,13 @@ fn format_price_and_subs(
     out.push_str(" · 원장 없음\n\n");
 
     out.push_str("구독  ·  이 기간 정가 vs 월 요금\n");
+    let period_days = win.days().len() as u32;
+    let month_days = days_in_month_of(win);
     for source in subscription_plans(wanted) {
         let monthly = subscription::sub_of(cfg, source);
         let api = api_by_source.get(&source).copied().flatten();
-        let be = break_even(api, monthly);
-        let used = match (be, api) {
-            (BreakEven::Missing, _) => "없음".to_string(),
-            (_, Some(v)) => render::money(v),
-            (_, None) => "없음".to_string(),
-        };
-        out.push_str(&format!(
-            "  {}  {:>8}  /  월 {:<8}  {}\n",
-            render::pad_name(source.vendor(), 12),
-            used,
-            render::money(monthly),
-            be.mark()
-        ));
+        let slice = subscription::slice(monthly, period_days, month_days);
+        out.push_str(&format_sub_line(source, api, monthly, slice));
     }
     out
 }
@@ -754,7 +783,7 @@ pub fn render_with(
             let seen = kept.iter().any(|l| l.source == source);
             api_by_source.insert(source, seen.then_some(sum));
         }
-        out.push_str(&format_price_and_subs(cfg, &models, wanted, &api_by_source));
+        out.push_str(&format_price_and_subs(cfg, &models, wanted, &api_by_source, win));
         return Ok(out);
     }
 
@@ -859,22 +888,13 @@ pub fn render_with(
     out.push_str(" · 원장 없음\n\n");
 
     out.push_str("구독  ·  이 기간 정가 vs 월 요금\n");
+    let period_days = win.days().len() as u32;
+    let month_days = days_in_month_of(win);
     for source in subscription_plans(wanted) {
         let monthly = subscription::sub_of(cfg, source);
         let api = api_in_window(fx, source, win)?;
-        let be = break_even(api, monthly);
-        let used = match (be, api) {
-            (BreakEven::Missing, _) => "없음".to_string(),
-            (_, Some(v)) => render::money(v),
-            (_, None) => "없음".to_string(),
-        };
-        out.push_str(&format!(
-            "  {}  {:>8}  /  월 {:<8}  {}\n",
-            render::pad_name(source.vendor(), 12),
-            used,
-            render::money(monthly),
-            be.mark()
-        ));
+        let slice = subscription::slice(monthly, period_days, month_days);
+        out.push_str(&format_sub_line(source, api, monthly, slice));
     }
 
     Ok(out)
@@ -934,6 +954,8 @@ struct JsonSub {
     api: Option<f64>,
     slice: f64,
     delta: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fill: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -1032,6 +1054,7 @@ pub fn render_json(
             api,
             slice,
             delta: subscription::delta(api, slice),
+            fill: fill_of(api, slice),
         });
     }
     let json_vendors = |vendors: &[(Source, TokenBucket, f64)], models: &[ModelRow]| {
@@ -1385,6 +1408,11 @@ mod tests {
         let sub = &v["subscriptions"][0];
         for key in ["api", "slice", "delta"] {
             assert!(sub.get(key).is_some(), "sub.{key}");
+        }
+        if sub["api"].is_null() {
+            assert!(sub.get("fill").is_none());
+        } else {
+            assert!(sub.get("fill").and_then(|f| f.as_f64()).is_some());
         }
 
         let fx = month_fx();
@@ -1844,5 +1872,74 @@ mod tests {
         for key in ["vendors", "models", "buckets", "subscriptions"] {
             assert!(v[key].is_array(), "{key}");
         }
+    }
+
+    fn sub_line<'a>(text: &'a str, vendor: &str) -> &'a str {
+        text.split("구독")
+            .nth(1)
+            .unwrap()
+            .lines()
+            .find(|l| l.contains(vendor))
+            .unwrap()
+    }
+
+    fn bar_inner(line: &str) -> &str {
+        let start = line.find('[').expect("bar [");
+        let end = line.find(']').expect("bar ]");
+        &line[start + 1..end]
+    }
+
+    #[test]
+    fn fill_is_local_ratio_only() {
+        assert_eq!(fill_of(None, 400.0), None);
+        assert_eq!(fill_of(Some(27.81), 0.0), None);
+        assert_eq!(fill_of(Some(27.81), 400.0), Some(27.81 / 400.0));
+        assert_eq!(fill_of(Some(800.0), 400.0), Some(1.0));
+        assert_eq!(fill_of(Some(-4.0), 400.0), Some(0.0));
+        assert_eq!(ascii_bar(None), "");
+        assert_eq!(ascii_bar(Some(27.81 / 400.0)), " [=---------]");
+    }
+
+    #[test]
+    fn anthropic_fixture_bar_is_about_seven_percent() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        let line = sub_line(&text, "Anthropic");
+        assert!(line.contains("$27.81"), "{line}");
+        assert!(line.contains("$400.00"), "{line}");
+        assert!(line.contains("아직"), "{line}");
+        let inner = bar_inner(line);
+        assert_eq!(inner.len(), 10, "{line}");
+        assert!(inner.chars().all(|c| c == '=' || c == '-'), "{inner}");
+        assert_eq!(inner.chars().filter(|c| *c == '=').count(), 1, "{inner}");
+        assert_money_intact(line);
+        assert!(!line.contains('\u{1b}'), "bar must stay ASCII: {line}");
+    }
+
+    #[test]
+    fn cursor_none_has_no_bar() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        let line = sub_line(&text, "Cursor");
+        assert!(line.contains("없음"), "{line}");
+        assert!(!line.contains('['), "{line}");
+        assert!(!line.contains(']'), "{line}");
+        assert!(!line.contains('='), "{line}");
+    }
+
+    #[test]
+    fn json_fill_is_api_over_slice_cursor_omits() {
+        let v = json_monthly(Filter::none(), today());
+        let subs = v["subscriptions"].as_array().unwrap();
+        let anthro = subs.iter().find(|r| r["vendor"] == "Anthropic").unwrap();
+        for key in ["api", "slice", "delta"] {
+            assert!(anthro.get(key).is_some(), "sub.{key}");
+        }
+        let api = anthro["api"].as_f64().unwrap();
+        let slice = anthro["slice"].as_f64().unwrap();
+        let fill = anthro["fill"].as_f64().unwrap();
+        assert!((fill - api / slice).abs() < 1e-12);
+        assert!((fill - 27.81 / 400.0).abs() < 0.01, "fill={fill}");
+        let cursor = subs.iter().find(|r| r["vendor"] == "Cursor").unwrap();
+        assert!(cursor["api"].is_null());
+        assert!(cursor.get("fill").is_none());
     }
 }
