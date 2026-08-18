@@ -136,8 +136,8 @@ v1 기능은 다시 만들지 않는다. 산식·어댑터·화면 변경 금지
 | W6-1 | `LICENSE`(MIT) · Cargo.toml `repository`/`homepage`/`readme`. `publish = false` 유지 | **됨** `82_W6_DEV.md` |
 | W6-2 | 공개 README: 한 줄 설치 · `lcc doctor` · `lcc monthly` · config 경로 · Cursor CSV. `cargo run`만 있는 개발자 절은 아래로 | **됨** `README.md:5-8` |
 | W6-3 | 릴리스 파이프라인 (W6-0 권고). 태그 → 바이너리 → 설치 스크립트. vendor/ 미포함 | **됨** `scripts/install.sh` · `.github/workflows/release.yml` |
-| W6-4 | 검증: 소스 트리 없는 환경에서 `lcc --version` exit 0, `lcc doctor`가 경로 힌트를 냄 | **부분** 로컬 릴리스 바이너리 `lcc 0.1.0` + doctor 힌트. GitHub `curl\|sh`는 릴리스 후 |
-| W6-5 | author 재작성 + `gh repo create mingksong/lcc` + origin + 첫 태그 | |
+| W6-4 | 검증: 소스 트리 없는 환경에서 `lcc --version` exit 0, `lcc doctor`가 경로 힌트를 냄 | **됨** `curl\|sh` → `lcc 0.1.0` + doctor 힌트 |
+| W6-5 | author 재작성 + `gh repo create mingksong/lcc` + origin + 첫 태그 | **됨** `https://github.com/mingksong/lcc` · `v0.1.0` · author `landor82@gmail.com` |
 
 성공 그림:
 

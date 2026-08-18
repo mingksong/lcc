@@ -121,7 +121,8 @@
 
 | 주장 | 포인터 | 확신 | 검증 |
 | --- | --- | --- | --- |
-| HEAD `e427ae5` on `dev/w1-trust` | `git log -1` | high | 예 |
+| HEAD `40bc969` on `dev/w1-trust` / `main` | `git log -1` | high | 예 |
+| origin `mingksong/lcc` public · `v0.1.0` 자산 7개 | `gh release view v0.1.0` | high | 예 |
 | 로컬 릴리스 바이너리 `lcc 0.1.0` + isolated HOME doctor 힌트 | `cargo build --release --offline` + `env -i PATH=… lcc` | high | 예 |
 | `gh` 사용자 `mingksong` | `gh api user` | high | 예 |
 | `prices.toml`·`example.lcc.toml`은 `include_str!` | `src/pricing.rs:7` · `src/subscription.rs:10` | high | 예 |
@@ -143,10 +144,7 @@
 
 ## 다음 할 일
 
-1. **W6-5 집행 중** — author 재작성 → `mingksong/lcc` public → `v0.1.0`
-2. 태그 후 Actions 바이너리 + `curl|sh` 실측
-
-워커 탭 없음.
+PLAN v1 + W6 배포 닫힘. 다음 업로드도 `landor82 <landor82@gmail.com>`.
 
 워커 탭 없음. Run `run_5bcde64aefde`.
 
