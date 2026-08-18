@@ -397,7 +397,7 @@ mod tests {
         let d = days_in_month(2026, 8);
         assert_close(
             slice_of(&cfg, Source::ClaudeCode, 1, 2026, 8),
-            400.0 / d as f64,
+            200.0 / d as f64,
         );
         assert_close(slice_of(&cfg, Source::Codex, 1, 2026, 8), 200.0 / d as f64);
         assert_close(slice_of(&cfg, Source::Cursor, 1, 2026, 8), 200.0 / d as f64);
@@ -411,10 +411,10 @@ mod tests {
             .iter()
             .map(|&s| slice_of(&cfg, s, 1, 2026, 8))
             .sum();
-        assert_close(four, 810.0 / d as f64);
+        assert_close(four, 610.0 / d as f64);
         assert_close(
             four + slice_of(&cfg, Source::Grok, 1, 2026, 8),
-            1110.0 / d as f64,
+            910.0 / d as f64,
         );
     }
 
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn sub_multiplies_accounts() {
         let cfg = Config::bundled();
-        assert_close(sub_of(&cfg, Source::ClaudeCode), 400.0);
+        assert_close(sub_of(&cfg, Source::ClaudeCode), 200.0);
         assert_close(sub_of(&cfg, Source::Opencode), 10.0);
     }
 

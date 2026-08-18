@@ -123,6 +123,34 @@ W5는 산식·캐시 키를 바꾸지 않는다. **렌더/윈도우 라벨**만.
 
 ---
 
+### W6 — 배포 (GitHub → shell)
+
+목표: 이 레포를 처음 보는 사람이 **Rust 워크스페이스를 몰라도** 한 줄로 `lcc`를 설치하고 `lcc monthly`를 실행한다.
+
+v1 기능은 다시 만들지 않는다. 산식·어댑터·화면 변경 금지 (D16).
+
+| ID | 할 일 | 완료 |
+| --- | --- | --- |
+| W6-0 | 비교: `cargo install --git` / GitHub Releases+install.sh / cargo-dist / brew tap. 권고 1안 + 탈락 이유. 클린 PATH 검증 절차 | **됨** `80_W6_0.md` — 1안 = GH Release + install.sh |
+| W6-SEC | 커밋 트리 비밀·env·비밀번호·`/Users/mksong` 등 절대경로 감사. **PASS 전 origin 금지** | **됨** `81_W6_SEC.md` — SECRET 0, 런타임 경로 no, PII BLOCK 3 |
+| W6-1 | `LICENSE`(MIT) · Cargo.toml `repository`/`homepage`/`readme`. `publish = false` 유지 | **됨** `82_W6_DEV.md` |
+| W6-2 | 공개 README: 한 줄 설치 · `lcc doctor` · `lcc monthly` · config 경로 · Cursor CSV. `cargo run`만 있는 개발자 절은 아래로 | **됨** `README.md:5-8` |
+| W6-3 | 릴리스 파이프라인 (W6-0 권고). 태그 → 바이너리 → 설치 스크립트. vendor/ 미포함 | **됨** `scripts/install.sh` · `.github/workflows/release.yml` |
+| W6-4 | 검증: 소스 트리 없는 환경에서 `lcc --version` exit 0, `lcc doctor`가 경로 힌트를 냄 | **부분** 로컬 릴리스 바이너리 `lcc 0.1.0` + doctor 힌트. GitHub `curl\|sh`는 릴리스 후 |
+| W6-5 | author 재작성 + `gh repo create mingksong/lcc` + origin + 첫 태그 | |
+
+성공 그림:
+
+```
+curl -fsSL https://github.com/<owner>/<repo>/releases/latest/download/install.sh | sh
+lcc doctor
+lcc monthly
+```
+
+(W6-0이 다른 한 줄을 권고하면 그 한 줄이 정본.)
+
+---
+
 ## 성공 그림 (이 계획이 끝났을 때)
 
 ```

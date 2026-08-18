@@ -13,7 +13,7 @@
 | --- | --- |
 | `_PM_STATE.md` | 진입점 · Ledger · 현재 상태 |
 | `_planning/BRIEF.md` | 제품 헌법 |
-| `_planning/PLAN.md` | v1 웨이브 (W1–W5 **닫힘**) |
+| `_planning/PLAN.md` | v1(W1–W5 닫힘) · W6 배포 |
 | `_planning/research/` | UX 리서치 원본 2안 |
 | `_planning/RUBRIC.md` | 조사 웨이브 채점 |
 | `_planning/orders/` · `reports/` | 발주서 · 회신 |
@@ -23,12 +23,13 @@
 
 ## 현재 상태
 
-- **PLAN v1 끝** (W1–W5). 워커 탭 없음.
-- 브랜치 `dev/w1-trust` **HEAD `b5c0835`**. main=`6b99bb7`.
-- Orca Run `run_d9aecdbe1be2`.
+- **PLAN v1 끝** (W1–W5). 기능 개발 닫힘.
+- **W6 배포 준비 중.** Orca Run `run_5bcde64aefde`. 구 v1 Run `run_d9aecdbe1be2`는 닫힌 목표.
+- 브랜치 `dev/w1-trust` **HEAD `e427ae5`**. main=`6b99bb7`. remote 없음.
 - `cargo test --offline` **161 passed** (lib 117 + integ 44), 2026-08-18.
 - 구현·조사 전부 **grok-4.6** (D14).
 - 다른 워크트리 `design/w3-output`는 W3 설계 잔여. 본진과 섞지 않음.
+- 배포 구멍: `.github/` 없음 · `LICENSE` 파일 없음 · `Cargo.toml publish=false` · README는 `cargo run`만 · `gh` 로그인 `mingksong` 이나 이 레포는 아직 안 올라감.
 
 ### 되는 것 (`lcc`)
 
@@ -55,7 +56,10 @@
 
 | 역할 | effort | 상태 |
 | --- | --- | --- |
-| 총괄 | 이 탭 | 대기 (v1 닫힘) |
+| 총괄 | 이 탭 | W6 준비 (`run_5bcde64aefde`) |
+| W6-0 조사 | grok high | PASS 100 · 탭 닫음 |
+| W6-SEC 감사 | grok high | PASS · SECRET 0 · PII BLOCK 3 · 탭 닫음 |
+| W6-DEV 1~3 | grok xhigh | PASS · 탭 닫음 · `cargo test --offline` 161 exit 0 (총괄 재실행) |
 | clone · 4RE · synth · DEV-1 · UX 2안 | med/xhigh/high | PASS |
 | W1–W5 | xhigh/high | PASS · reports `30`–`70` |
 
@@ -66,7 +70,8 @@
 - CLI: `/opt/homebrew/bin/orca`. 커스텀 effort = `terminal create --command` + `dispatch --inject`.
 - 워커: `grok --model grok-4.6 --effort <medium\|high\|xhigh> --always-approve --no-subagents`
 - 끝난 워커는 같은 턴에 `--tab` 닫기. 이 총괄 탭·다른 집 탭은 닫지 않음.
-- repo `913e6343-ab72-4199-9bef-d1617c6e017e`. GitHub 포크 안 함.
+- repo `913e6343-ab72-4199-9bef-d1617c6e017e`. 업스트림 GitHub 포크 안 함 (D2). **이 레포 자체 공개는 W6.**
+- W6 워커: `grok --model grok-4.6 --effort high --always-approve --no-subagents` + `dispatch --inject`. host=grok이지만 D14가 충돌칸을 덮어씀.
 
 ## Ledger
 
@@ -90,18 +95,40 @@
 | D14 | **Grok만.** 다른 하네스 발주 금지 | 쇼케이스 | 사용자 2026-08-18 |
 | D15 | 일/주/월 화면은 period를 따름. **닫힘** | W5 | `70_W5.md` |
 | D16 | 숫자 틀림·이중합산·잘린 달러는 출시 불가 | 쇼케이스 품질 | 사용자 2026-08-18 |
+| D17 | W6 목표: 낯선 사람이 GitHub에서 **한 줄 설치** 후 `lcc`가 PATH에 있고 `lcc monthly`가 돈다. crates.io 안 함 (`publish = false` 유지). vendor/ 안 실음 | 사용자 2026-08-18 | 이 파일 |
+| D18 | 가격표·기본 구독은 바이너리에 박힘 (`include_str!`). 단독 바이너리 설치로 충분 | 포인터 검증 | `src/pricing.rs:7` · `src/subscription.rs:10` |
+| D19 | **푸시 전 게이트:** 커밋 트리에 비밀·env·비밀번호·이 머신 절대경로가 있으면 origin을 만들지 않는다. W6-SEC가 통과해야 W6-5 | 사용자 2026-08-18 | 이 파일 |
+| D20 | 대상 OS = macOS + Linux. Windows 백로그 | 사용자 | 이 파일 |
+| D21 | `_planning/` 공개 유지. README 최상단에 올리지 않음 | 사용자 | 이 파일 |
+| D22 | 낯선 사람 설치 = `curl -fsSL …/releases/latest/download/install.sh \| sh`. rustc 없음. crates.io 없음 | W6-0 | `80_W6_0.md` |
+| D23 | 푸시 전 `example.lcc.toml` 일반화 (`accounts=1`, 9/13 주석 삭제). 바이너리 기본값이 개인 구독이면 안 됨 | W6-SEC | `81_W6_SEC.md` |
+| D24 | 루트 `_PM_STATE.md` FACTS 구독 포트폴리오 줄은 푸시 전 치환. `_planning/` 안 구독 표는 D21로 유지 | W6-SEC + 사용자 | 이 파일 FACTS |
+| D25 | 공개 git author = `mingksong <176466545+mingksong@users.noreply.github.com>`. 히스토리 재작성은 W6-5 | 사용자 Q10 | `gh api user` id=176466545 |
+| D26 | GitHub 레포 = `mingksong/lcc` public | 사용자 Q6 | 이 파일 |
 
 ### OPEN
 
-없음. Q1–Q5 해소.
+| id | 질문 | 담당 | 상태 |
+| --- | --- | --- | --- |
+| Q6 | `mingksong/lcc` public | 사용자 | 잠김 |
+| Q10 | author 재작성. 공개 id = `mingksong <176466545+mingksong@users.noreply.github.com>` | 사용자 | 잠김 · W6-5에서 집행 |
+| Q7 | 대상 OS = macOS + Linux. Windows 백로그 | 사용자 | 잠김 |
+| Q8 | `_planning/` 공개 트리에 남김. README에는 안 띄움 | 사용자 | 잠김 |
+| Q9 | 설치 = GitHub Releases 바이너리 + `install.sh`. cargo-dist/brew 탈락. `cargo install --git`은 개발자 폴백 | W6-0 PASS | 잠김 |
 
 ### FACTS
 
 | 주장 | 포인터 | 확신 | 검증 |
 | --- | --- | --- | --- |
-| HEAD `b5c0835` on `dev/w1-trust` | `git log -1` | high | 예 |
+| HEAD `e427ae5` on `dev/w1-trust` | `git log -1` | high | 예 |
+| 로컬 릴리스 바이너리 `lcc 0.1.0` + isolated HOME doctor 힌트 | `cargo build --release --offline` + `env -i PATH=… lcc` | high | 예 |
+| `gh` 사용자 `mingksong` | `gh api user` | high | 예 |
+| `prices.toml`·`example.lcc.toml`은 `include_str!` | `src/pricing.rs:7` · `src/subscription.rs:10` | high | 예 |
+| 설정 기본 경로 `~/.config/lcc/lcc.toml` | `src/subscription.rs:98-105` | high | 예 |
+| 커밋 트리 SECRET/ENV 0. src에 `/Users/mksong` 0 | `81_W6_SEC.md` · `git grep` | high | 예 |
+| 20커밋 author `MinKoo Song <mksong@mac.lan>` | `git log --format` | high | 예 |
 | tests 161 ok | `cargo test --offline` 2026-08-18 | high | 예 |
-| 구독: CC $200×2→1(9/13), Codex $200, Cursor $200, OC $10, Grok $300. 합 $1110→$910 | 사용자 | high | 예 |
+| 구독 플랜 표는 BRIEF. 공개 예제 기본값은 accounts=1 | BRIEF · D23 | high | 예 |
 | 2026-08 lcc/ccusage 토큰 비 < 2. Codex ~1.000. Claude in 0.539 과소 | `30_W1_1.md` | high | 예 |
 | 캐시 2회 38.27s→1.55s | `40_W2_1.md` | high | 예 |
 | Cursor CSV 픽스처: in 1.5M · api $25.875. HTTP 0 | `61_W4_2.md` | high | 예 |
@@ -115,10 +142,11 @@
 
 ## 다음 할 일
 
-PLAN v1에 남은 티켓 없음.
+1. **W6-5 집행 중** — author 재작성 → `mingksong/lcc` public → `v0.1.0`
+2. 태그 후 Actions 바이너리 + `curl|sh` 실측
 
-선택 (사용자 지시 후):
+워커 탭 없음.
 
-1. 실사용 다듬기 — 캡션 `Cursor 경유분은 로컬 장부 없음` (CSV 있어도 문구 잔여)
-2. 배포 — 바이너리/README/GitHub
-3. 백로그 — 세션 리포트, 다른 어댑터 (BRIEF 밖)
+워커 탭 없음. Run `run_5bcde64aefde`.
+
+백로그: 캡션 잔여 · 세션 리포트 · 다른 어댑터 · Windows.

@@ -35,3 +35,34 @@
 | 구현 언어 추천 + 근거 3줄 (결정은 총괄) | 15 | 없음 → FIX |
 
 REJECT 재발주는 **다른 하네스**(표: Codex terra). 같은 grok xhigh에 재시도 금지.
+D14가 살아있는 동안은 재발주도 grok — effort만 올리거나 발주서를 고친다.
+
+## W6-0 배포 조사 — 100점, 70 미만 REJECT
+
+| 항목 | 점 | BLOCK |
+| --- | --- | --- |
+| STATUS + NOT_CHECKED + 스키마 한 장 | 15 | 누락 → 회신 거절 |
+| 후보 4개 각각: 낯선 사람 한 줄 명령 · Rust 필요 여부 · 유지비 한 줄 · 이 레포 제약(publish=false, rusqlite bundled, vendor gitignore)과의 충돌 | 40 | 명령이 추측이고 문서/실측 포인터 없음 |
+| 권고 1안 + 탈락 3줄 | 20 | “다 괜찮다” |
+| 클린 PATH 검증 절차 (명령+기대 exit) | 15 | “설치되면 된다” |
+| 공개 트리에 넣으면 안 되는 것 (vendor, 비밀, 내부 문서) | 10 | 없음 → FIX |
+
+## W6-SEC 비밀 감사 — 100점, 80 미만 REJECT
+
+| 항목 | 점 | BLOCK |
+| --- | --- | --- |
+| STATUS + NOT_CHECKED + 스키마 | 15 | 누락 → 회신 거절 |
+| `git ls-files`가 모집단. vendor/target 추측 금지 | 20 | untracked/vendor를 본진처럼 채점 |
+| 4종(SECRET/ABS_PATH/PII/ENV_FILE) 각각 훑음. 0건도 명시 | 35 | 한 종을 안 봄 |
+| 런타임 vs 문서/테스트 경로를 구분 | 20 | 테스트 `CARGO_MANIFEST_DIR`를 런타임 유출로 오판 |
+| 푸시 전 조치 목록 (구현 없이) | 10 | “조심하라”만 |
+
+## W6 구현 — 100점, 75 미만 REJECT
+
+| 항목 | 점 | BLOCK |
+| --- | --- | --- |
+| 낯선 사람 경로가 README 최상단 한 블록 | 25 | `cargo run`만 |
+| LICENSE 파일 ↔ Cargo.toml license 일치 | 15 | 불일치 |
+| 릴리스 산출물에 vendor/ 없음 | 20 | vendor 포함 |
+| 소스 없는 환경에서 `lcc --version` 실측 | 25 | 소스 트리에서만 돌려봄 |
+| D16: 산식·화면 숫자 변경 없음 | 15 | 숫자/버킷 손대면 BLOCK |

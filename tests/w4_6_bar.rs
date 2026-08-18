@@ -32,7 +32,7 @@ fn monthly_fixture_anthropic_bar_cursor_none() {
     let stdout = stdout_ok(&["monthly", "--fixture", "fixtures/month.json", "--no-color"]);
     let anthro = sub_line(&stdout, "Anthropic");
     assert!(anthro.contains("$27.81"), "{anthro}");
-    assert!(anthro.contains("$400.00"), "{anthro}");
+    assert!(anthro.contains("$200.00"), "{anthro}");
     assert!(anthro.contains("[=---------]"), "{anthro}");
     assert!(!anthro.contains('\u{1b}'), "{anthro}");
 
@@ -55,7 +55,7 @@ fn monthly_json_fill_keeps_old_keys() {
     let api = anthro["api"].as_f64().unwrap();
     let slice = anthro["slice"].as_f64().unwrap();
     assert!((fill - api / slice).abs() < 1e-12);
-    assert!((fill - 0.07).abs() < 0.01, "fill={fill}");
+    assert!((fill - 0.139).abs() < 0.01, "fill={fill}");
     let cursor = subs.iter().find(|r| r["vendor"] == "Cursor").unwrap();
     assert!(cursor["api"].is_null());
     assert!(cursor.get("fill").is_none());

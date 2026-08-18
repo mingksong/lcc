@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 description = "Lightweight LLM token/cost ledger for subscribers"
 license = "MIT"
+repository = "https://github.com/mingksong/lcc"
+homepage = "https://github.com/mingksong/lcc"
+readme = "README.md"
 publish = false
 
 [dependencies]

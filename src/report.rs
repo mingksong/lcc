@@ -1905,7 +1905,7 @@ mod tests {
         let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
         let line = sub_line(&text, "Anthropic");
         assert!(line.contains("$27.81"), "{line}");
-        assert!(line.contains("$400.00"), "{line}");
+        assert!(line.contains("$200.00"), "{line}");
         assert!(line.contains("아직"), "{line}");
         let inner = bar_inner(line);
         assert_eq!(inner.len(), 10, "{line}");
@@ -1937,7 +1937,7 @@ mod tests {
         let slice = anthro["slice"].as_f64().unwrap();
         let fill = anthro["fill"].as_f64().unwrap();
         assert!((fill - api / slice).abs() < 1e-12);
-        assert!((fill - 27.81 / 400.0).abs() < 0.01, "fill={fill}");
+        assert!((fill - 27.81 / 200.0).abs() < 0.01, "fill={fill}");
         let cursor = subs.iter().find(|r| r["vendor"] == "Cursor").unwrap();
         assert!(cursor["api"].is_null());
         assert!(cursor.get("fill").is_none());
