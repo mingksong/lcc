@@ -50,8 +50,8 @@
 - W4-4 **PASS** (`task_7bfc9bbe18d2`, 탭 닫음). `63_W4_4.md`. 픽스처 2창. `--watch` 거절. 테스트 137 ok.
 - W4-5 **PASS** (`task_7c5b7f773ca5`, 탭 닫음). `64_W4_5.md`. `--watch N`≥1. 기본 한 번. `--json --watch` exit 2. 테스트 145 ok.
 - W4-6 **PASS** (`task_02d3db3485b0`, 탭 닫음). `65_W4_6.md`. 로컬 바. Cursor 무데이터는 바 없음. 테스트 151 ok.
-- **W1–W4 닫힘.** 다음 착수는 사용자 지시 후 **W5 refine** (일/주/월 화면).
-- W5: 일/주/월 메뉴가 표·버킷까지 각자 맞게. 지금은 일간을 골라도 월간처럼 이어짐. **지금 구현 안 함.**
+- **W1–W4 닫힘.** 사용자 2026-08-18 `계속진행` → W5 착수.
+- W5 **PASS** (`task_21887bc0f2ec`, 탭 닫음). `70_W5.md`. daily 주 칸 없음, weekly 그달 4~5주 없음, monthly만 주별. 테스트 161 ok. **D15 닫힘. PLAN v1 끝.**
 
 ## 에이전트 명부
 
@@ -78,7 +78,7 @@
 | W4-4 | grok high | PASS · `63_W4_4.md` · 탭 닫음 |
 | W4-5 | grok high | PASS · `64_W4_5.md` · 탭 닫음 |
 | W4-6 | grok high | PASS · `65_W4_6.md` · 탭 닫음 |
-| W4-6 | grok high | PASS · `65_W4_6.md` · 탭 닫음 |
+| W5 | grok high | PASS · `70_W5.md` · 탭 닫음 |
 
 배정 근거: D5+D14. 단순=medium, 고차원=high, 코드분석/RE=xhigh. 전부 grok-4.6.
 DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포에서 **적용하지 않음**.
@@ -113,7 +113,7 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 | D11 | Cursor v1 = tokscale식 API→CSV sync. 로컬-only의 유일한 예외 | 사용자 확정 | BRIEF |
 | D12 | 업스트림 GitHub 포크 안 함 | 사용자 DEV-1 선택 | 이 파일 |
 | D13 | 세션 단위만 백로그. 리서치 UX 나머지 전부 PLAN 승격 | 사용자 2026-08-18 | PLAN.md |
-| D15 | 일/주/월 **화면이 기간과 어긋남**은 지금 고치지 않음. W3 잔여+W4 다음 **W5 refine** | 사용자 2026-08-18: daily여도 monthly처럼 이어짐. refine 단계 | PLAN.md W5 |
+| D15 | 일/주/월 **화면이 기간과 어긋남**은 W5에서 닫음. daily=일, weekly=그 주, monthly=주 칸 | 사용자 2026-08-18 → ORDER 70 | `_planning/reports/70_W5.md` |
 | D16 | 이 CLI는 Grok 쇼케이스. 숫자 틀림·이중합산·잘린 달러는 출시 불가. 겉만 번지르르하면 안 됨 | 사용자 2026-08-18: 잘 되면 Grok·xAI 홍보 | 이 대화 |
 
 ### OPEN
@@ -153,5 +153,5 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 
 ## 다음 할 일
 
-1. **다음** W5 refine — 일/주/월이 표·버킷까지 각자 맞게 (D15). 사용자 지시 후.
-2. 그 전엔 W1–W4 끝. 새 기능 발주 없음.
+1. PLAN v1 기능 닫힘 (W1–W5 됨)
+2. 커밋은 발주 밖 — 총괄 판단

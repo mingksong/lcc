@@ -1942,4 +1942,147 @@ mod tests {
         assert!(cursor["api"].is_null());
         assert!(cursor.get("fill").is_none());
     }
+
+    fn week_range_count(text: &str) -> usize {
+        let chars: Vec<char> = text.chars().collect();
+        let mut n = 0;
+        let mut i = 0;
+        while i + 11 <= chars.len() {
+            if chars[i].is_ascii_digit()
+                && chars[i + 1].is_ascii_digit()
+                && chars[i + 2] == '-'
+                && chars[i + 3].is_ascii_digit()
+                && chars[i + 4].is_ascii_digit()
+                && chars[i + 5] == '–'
+                && chars[i + 6].is_ascii_digit()
+                && chars[i + 7].is_ascii_digit()
+                && chars[i + 8] == '-'
+                && chars[i + 9].is_ascii_digit()
+                && chars[i + 10].is_ascii_digit()
+            {
+                n += 1;
+                i += 11;
+            } else {
+                i += 1;
+            }
+        }
+        n
+    }
+
+    fn json_period(period: Period, filter: Filter) -> serde_json::Value {
+        let text = render_json(&Config::bundled(), &month_fx(), period, &filter, today()).unwrap();
+        serde_json::from_str(&text).expect("period json")
+    }
+
+    fn bucket_labels(v: &serde_json::Value) -> Vec<String> {
+        let mut out = Vec::new();
+        for row in v["buckets"].as_array().unwrap() {
+            let label = row["label"].as_str().unwrap().to_string();
+            if out.last() != Some(&label) {
+                out.push(label);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn daily_fixture_is_dates_not_month_weeks() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Daily, None).unwrap();
+        assert!(text.contains("사용량 · 일간"));
+        assert!(text.contains("날짜 · 제조사"));
+        assert!(!text.contains("이번 달 주별"));
+        assert!(!text.contains("08-17–08-23"));
+        assert_eq!(week_range_count(&text), 0);
+        let win = window_for(&month_fx(), Period::Daily).unwrap();
+        assert_eq!(win.start.iso(), "2026-08-18");
+        assert_eq!(win.end.iso(), "2026-08-31");
+        assert_eq!(win.days().len(), 14);
+    }
+
+    #[test]
+    fn weekly_fixture_is_one_week_not_month_weeks() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Weekly, None).unwrap();
+        assert!(text.contains("사용량 · 주간"));
+        assert!(text.contains("이번 주 · 제조사"));
+        assert!(!text.contains("이번 달 주별"));
+        assert!(week_range_count(&text) < 4, "week-range cols: {text}");
+        let win = window_for(&month_fx(), Period::Weekly).unwrap();
+        assert_eq!(win.start.iso(), "2026-08-31");
+        assert_eq!(win.end.iso(), "2026-09-06");
+        assert_eq!(win.days().len(), 7);
+    }
+
+    #[test]
+    fn monthly_fixture_keeps_week_slots() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        assert!(text.contains("이번 달 주별"));
+        assert!(text.contains("08-17–08-23"));
+        assert!(text.contains("08-01–08-02"));
+        assert!(week_range_count(&text) >= 4);
+        let win = window_for(&month_fx(), Period::Monthly).unwrap();
+        assert_eq!(win.start.iso(), "2026-08-01");
+        assert_eq!(win.end.iso(), "2026-08-31");
+    }
+
+    #[test]
+    fn json_period_windows_and_bucket_kinds() {
+        let daily = json_period(Period::Daily, Filter::none());
+        assert_eq!(daily["period"], "daily");
+        assert_eq!(daily["start"], "2026-08-18");
+        assert_eq!(daily["end"], "2026-08-31");
+        for label in bucket_labels(&daily) {
+            assert!(!label.contains('–'), "daily week-range label {label}");
+        }
+
+        let weekly = json_period(Period::Weekly, Filter::none());
+        assert_eq!(weekly["period"], "weekly");
+        assert_eq!(weekly["start"], "2026-08-31");
+        assert_eq!(weekly["end"], "2026-09-06");
+        let wlabels = bucket_labels(&weekly);
+        assert_eq!(wlabels.len(), 7);
+        assert!(week_range_count(&wlabels.join("\n")) < 4);
+
+        let monthly = json_period(Period::Monthly, Filter::none());
+        assert_eq!(monthly["period"], "monthly");
+        assert_eq!(monthly["start"], "2026-08-01");
+        assert_eq!(monthly["end"], "2026-08-31");
+        let mlabels = bucket_labels(&monthly);
+        assert!(mlabels.iter().any(|l| l == "08-17–08-23"));
+        assert!(week_range_count(&mlabels.join("\n")) >= 4);
+    }
+
+    #[test]
+    fn last_and_since_change_window_not_bucket_kind() {
+        let last7 = Filter {
+            last_days: Some(7),
+            ..Filter::none()
+        };
+        let daily = json_period(Period::Daily, last7.clone());
+        assert_eq!(daily["start"], "2026-08-12");
+        assert_eq!(daily["end"], "2026-08-18");
+        for label in bucket_labels(&daily) {
+            assert!(!label.contains('–'), "daily+last week-range {label}");
+        }
+
+        let monthly = json_period(Period::Monthly, last7);
+        assert_eq!(monthly["start"], "2026-08-12");
+        assert_eq!(monthly["end"], "2026-08-18");
+        assert!(
+            bucket_labels(&monthly).iter().any(|l| l.contains('–')),
+            "monthly+last must stay week slots"
+        );
+
+        let whole = Filter {
+            since: Some(Ymd::parse("2026-08-01").unwrap()),
+            until: Some(Ymd::parse("2026-08-31").unwrap()),
+            ..Filter::none()
+        };
+        let weekly = json_period(Period::Weekly, whole);
+        assert_eq!(weekly["start"], "2026-08-01");
+        assert_eq!(weekly["end"], "2026-08-31");
+        let wlabels = bucket_labels(&weekly);
+        assert!(wlabels.len() >= 10, "weekly+month window is days: {wlabels:?}");
+        assert!(week_range_count(&wlabels.join("\n")) < 4);
+        assert!(!wlabels.iter().any(|l| l == "08-17–08-23"));
+    }
 }
