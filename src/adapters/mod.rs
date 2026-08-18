@@ -8,9 +8,12 @@ mod grok;
 mod opencode;
 pub mod probe;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
+
+use chrono::Datelike;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,8 +24,68 @@ pub fn set_progress(on: bool) {
     SHOW_PROGRESS.store(on, Ordering::Relaxed);
 }
 
+use crate::dateutil::Ymd;
 use crate::subscription::{Fixture, FixtureDay, FixtureEntries, FixtureLine};
 use crate::types::{Source, TokenBucket};
+
+/// Calendar used for JSONL date bucketing and `--last` "today".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplayTz {
+    Local,
+    Named(chrono_tz::Tz),
+}
+
+thread_local! {
+    static DISPLAY_TZ: Cell<DisplayTz> = const { Cell::new(DisplayTz::Local) };
+}
+
+pub fn set_display_tz(tz: DisplayTz) {
+    DISPLAY_TZ.with(|c| c.set(tz));
+}
+
+pub fn display_tz() -> DisplayTz {
+    DISPLAY_TZ.with(|c| c.get())
+}
+
+impl DisplayTz {
+    pub fn parse(name: &str) -> Result<Self, String> {
+        let name = name.trim();
+        name.parse::<chrono_tz::Tz>()
+            .map(Self::Named)
+            .map_err(|_| name.to_string())
+    }
+
+    /// IANA name when pinned. `None` = machine local (default title stays put).
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Local => None,
+            Self::Named(tz) => Some(tz.name()),
+        }
+    }
+
+    pub fn json_name(self) -> &'static str {
+        self.label().unwrap_or("local")
+    }
+
+    pub fn cache_tag(self) -> String {
+        match self {
+            Self::Local => "local".into(),
+            Self::Named(tz) => tz.name().replace('/', "-"),
+        }
+    }
+
+    pub fn today(self) -> Ymd {
+        let n = match self {
+            Self::Local => chrono::Local::now().date_naive(),
+            Self::Named(tz) => chrono::Utc::now().with_timezone(&tz).date_naive(),
+        };
+        Ymd {
+            y: n.year(),
+            m: n.month(),
+            d: n.day(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawUse {
@@ -148,23 +211,29 @@ fn to_fixture(events: Vec<RawUse>) -> Fixture {
     Fixture { days }
 }
 
-pub(crate) fn local_ymd_rfc3339(ts: &str) -> Option<String> {
-    let parsed = chrono::DateTime::parse_from_rfc3339(ts).ok()?;
-    Some(
-        parsed
+fn ymd_in_display_tz<Tz: chrono::TimeZone>(dt: chrono::DateTime<Tz>) -> String {
+    match display_tz() {
+        DisplayTz::Local => dt
             .with_timezone(&chrono::Local)
             .format("%Y-%m-%d")
             .to_string(),
-    )
+        DisplayTz::Named(tz) => dt.with_timezone(&tz).format("%Y-%m-%d").to_string(),
+    }
+}
+
+pub(crate) fn local_ymd_rfc3339(ts: &str) -> Option<String> {
+    let parsed = chrono::DateTime::parse_from_rfc3339(ts).ok()?;
+    Some(ymd_in_display_tz(parsed))
 }
 
 pub(crate) fn local_ymd_millis(ms: i64) -> Option<String> {
     let dt = chrono::DateTime::from_timestamp_millis(ms)?;
-    Some(
-        dt.with_timezone(&chrono::Local)
-            .format("%Y-%m-%d")
-            .to_string(),
-    )
+    Some(ymd_in_display_tz(dt))
+}
+
+pub(crate) fn local_ymd_secs(secs: i64) -> Option<String> {
+    let dt = chrono::DateTime::from_timestamp(secs, 0)?;
+    Some(ymd_in_display_tz(dt))
 }
 
 pub(crate) fn walk_jsonl(root: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
@@ -206,4 +275,68 @@ pub(crate) fn json_u64(v: &serde_json::Value, key: &str) -> u64 {
     v.get(key)
         .and_then(|n| n.as_u64().or_else(|| n.as_f64().map(|f| f.max(0.0) as u64)))
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TzReset;
+    impl Drop for TzReset {
+        fn drop(&mut self) {
+            set_display_tz(DisplayTz::Local);
+        }
+    }
+
+    fn pin(name: &str) -> TzReset {
+        set_display_tz(DisplayTz::parse(name).expect(name));
+        TzReset
+    }
+
+    #[test]
+    fn utc_2330_is_next_day_in_seoul() {
+        let _g = pin("Asia/Seoul");
+        assert_eq!(
+            local_ymd_rfc3339("2026-08-17T23:30:00Z").as_deref(),
+            Some("2026-08-18")
+        );
+        assert_eq!(
+            local_ymd_rfc3339("2026-08-17T14:59:59Z").as_deref(),
+            Some("2026-08-17")
+        );
+        assert_eq!(
+            local_ymd_rfc3339("2026-08-17T15:00:00Z").as_deref(),
+            Some("2026-08-18")
+        );
+        let ms = chrono::DateTime::parse_from_rfc3339("2026-08-17T23:30:00Z")
+            .unwrap()
+            .timestamp_millis();
+        assert_eq!(local_ymd_millis(ms).as_deref(), Some("2026-08-18"));
+        assert_eq!(local_ymd_secs(ms / 1000).as_deref(), Some("2026-08-18"));
+    }
+
+    #[test]
+    fn utc_2330_stays_same_day_in_utc() {
+        let _g = pin("UTC");
+        assert_eq!(
+            local_ymd_rfc3339("2026-08-17T23:30:00Z").as_deref(),
+            Some("2026-08-17")
+        );
+    }
+
+    #[test]
+    fn unknown_iana_is_err_not_panic() {
+        assert_eq!(DisplayTz::parse("Not/AZone").unwrap_err(), "Not/AZone");
+        assert!(DisplayTz::parse("").is_err());
+        assert!(DisplayTz::parse("local").is_err());
+    }
+
+    #[test]
+    fn default_is_local_and_omits_label() {
+        set_display_tz(DisplayTz::Local);
+        assert_eq!(display_tz(), DisplayTz::Local);
+        assert_eq!(display_tz().label(), None);
+        assert_eq!(display_tz().json_name(), "local");
+        assert_eq!(display_tz().cache_tag(), "local");
+    }
 }

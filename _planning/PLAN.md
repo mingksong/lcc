@@ -64,7 +64,7 @@
 | W3-1 | `--since` `--until` `--last 7d\|30d` | **됨** `_planning/reports/50_W3_1.md` — 창만 바꿈. 기본은 지금과 같음(일간=최근 14일, 월간=그달) |
 | W3-2 | `--source` / `--vendor anthropic,openai,xai,opencode` | **됨** `_planning/reports/50_W3_1.md` — 한 제조사만. 구독 줄도 같이 줄어듦 |
 | W3-3 | `--json` — 표와 같은 필드 | **됨** `_planning/reports/51_W3_3.md` — 한 객체. Filter 그대로. stdout에 스캔 없음 |
-| W3-4 | 타임존 설정 + 제목에 `Asia/Seoul` | 자정 귀속 고정. 기본은 로컬 |
+| W3-4 | 타임존 설정 + 제목에 `Asia/Seoul` | **됨** `_planning/reports/52_W3_4.md` — `--timezone`/config가 제목+자정 귀속. 기본은 로컬 |
 | W3-5 | `--breakdown` : 제조사 합계 아래 `└─ opus-5` | 기본 화면은 그대로 |
 | W3-6 | 폭 < 100이면 열 통째 드롭(캐시쓰기→캐시읽기→히트). `--compact`. **숫자는 자르지 않음** | `$12.`가 `$12.45`로 안 보임 |
 | W3-7 | 파이프/비tty면 박스 문자 없이 플레인. `--no-color` | 로그·봇에 붙일 수 있음 |

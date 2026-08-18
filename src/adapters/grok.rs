@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::cache::{self, CachedFile, ScanStats};
-use super::{json_u64, local_ymd_millis, local_ymd_rfc3339, walk_named_jsonl, RawUse};
+use super::{json_u64, local_ymd_millis, local_ymd_rfc3339, local_ymd_secs, walk_named_jsonl, RawUse};
 use crate::types::{Source, TokenBucket};
 
 pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
@@ -141,12 +141,7 @@ fn unix_to_date(n: i64) -> Option<String> {
     if n >= 100_000_000_000 {
         local_ymd_millis(n)
     } else {
-        let dt = chrono::DateTime::from_timestamp(n, 0)?;
-        Some(
-            dt.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d")
-                .to_string(),
-        )
+        local_ymd_secs(n)
     }
 }
 

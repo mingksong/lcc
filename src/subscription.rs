@@ -43,9 +43,16 @@ pub struct Subscriptions {
     pub grok: Plan,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Display {
+    pub timezone: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     pub subscriptions: Subscriptions,
+    #[serde(default)]
+    pub display: Display,
 }
 
 impl Config {

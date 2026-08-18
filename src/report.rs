@@ -467,10 +467,11 @@ pub fn render_filtered(
     }
     let mut out = String::new();
 
-    out.push_str(&render::box_title(&[
-        &format!("사용량 · {}", period.title_ko()),
-        &win.label(),
-    ]));
+    let title = match crate::adapters::display_tz().label() {
+        Some(zone) => format!("사용량 · {} · {zone}", period.title_ko()),
+        None => format!("사용량 · {}", period.title_ko()),
+    };
+    out.push_str(&render::box_title(&[&title, &win.label()]));
     if let Some(header) = extra_header {
         out.push_str(header);
         out.push('\n');
@@ -722,6 +723,7 @@ struct JsonSub {
 #[derive(Serialize)]
 struct JsonReport {
     period: &'static str,
+    timezone: &'static str,
     start: String,
     end: String,
     vendors: Vec<JsonVendor>,
@@ -769,6 +771,7 @@ pub fn render_json(
     }
     let report = JsonReport {
         period: period.as_str(),
+        timezone: crate::adapters::display_tz().json_name(),
         start: win.start.iso(),
         end: win.end.iso(),
         vendors: vendors
@@ -1124,5 +1127,52 @@ mod tests {
         let start = Ymd::parse(v["start"].as_str().unwrap()).unwrap();
         let end = Ymd::parse(v["end"].as_str().unwrap()).unwrap();
         assert_eq!(Window { start, end }.days().len(), 7);
+    }
+
+    struct TzReset;
+    impl Drop for TzReset {
+        fn drop(&mut self) {
+            crate::adapters::set_display_tz(crate::adapters::DisplayTz::Local);
+        }
+    }
+
+    #[test]
+    fn pinned_seoul_is_in_title_and_json_default_omits_it() {
+        crate::adapters::set_display_tz(crate::adapters::DisplayTz::Local);
+        let base = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        assert!(base.contains("사용량 · 월간"));
+        assert!(!base.contains("Asia/Seoul"));
+        let v = json_monthly(Filter::none(), today());
+        assert_eq!(v["timezone"], "local");
+
+        crate::adapters::set_display_tz(
+            crate::adapters::DisplayTz::parse("Asia/Seoul").unwrap(),
+        );
+        let _g = TzReset;
+        let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        assert!(text.contains("사용량 · 월간 · Asia/Seoul"));
+        assert!(text.contains("2026-08  ·  1일 – 31일"));
+        let v = json_monthly(Filter::none(), today());
+        assert_eq!(v["timezone"], "Asia/Seoul");
+        assert_eq!(v["start"], "2026-08-01");
+        assert_eq!(v["end"], "2026-08-31");
+    }
+
+    #[test]
+    fn default_render_matches_explicit_local() {
+        crate::adapters::set_display_tz(crate::adapters::DisplayTz::Local);
+        let a = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        let b = render_filtered(
+            &Config::bundled(),
+            &month_fx(),
+            Period::Monthly,
+            None,
+            &Filter::none(),
+            Filter::today_local(),
+        )
+        .unwrap();
+        assert_eq!(a, b);
+        assert!(!a.contains("Asia/Seoul"));
+        assert!(!a.contains("UTC"));
     }
 }

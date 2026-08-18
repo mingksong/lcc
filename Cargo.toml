@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }

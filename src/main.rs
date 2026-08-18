@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 
+use lcc::adapters::DisplayTz;
 use lcc::dateutil::Ymd;
 use lcc::report::{self, Filter, Period};
 use lcc::subscription::{Config, Fixture};
@@ -50,6 +51,10 @@ struct Cli {
     #[arg(long, global = true)]
     progress: bool,
 
+    /// IANA 타임존. 자정 귀속과 제목. 없으면 `[display].timezone`, 그것도 없으면 로컬
+    #[arg(long, global = true, value_name = "IANA")]
+    timezone: Option<String>,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -82,6 +87,8 @@ fn main() -> Result<()> {
     };
     let filter = filter_from_cli(&cli)?;
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
+    let tz = resolve_timezone(cli.timezone.as_deref(), cfg.display.timezone.as_deref());
+    lcc::adapters::set_display_tz(tz);
     let header = if cli.json || cli.fixture.is_some() {
         None
     } else {
@@ -94,7 +101,7 @@ fn main() -> Result<()> {
     } else {
         lcc::adapters::load_live().context("read local Claude/Codex/OpenCode/Grok logs")?
     };
-    let today = Filter::today_local();
+    let today = tz.today();
     let out = if cli.json {
         report::render_json(&cfg, &fx, period, &filter, today)?
     } else {
@@ -102,6 +109,19 @@ fn main() -> Result<()> {
     };
     print!("{out}");
     Ok(())
+}
+
+fn resolve_timezone(cli: Option<&str>, cfg: Option<&str>) -> DisplayTz {
+    let Some(raw) = cli.or(cfg) else {
+        return DisplayTz::Local;
+    };
+    match DisplayTz::parse(raw) {
+        Ok(tz) => tz,
+        Err(name) => {
+            eprintln!("lcc: unknown timezone `{name}`. use an IANA name like Asia/Seoul or UTC");
+            std::process::exit(2);
+        }
+    }
 }
 
 fn parse_last(s: &str) -> Result<u32> {

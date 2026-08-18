@@ -1,6 +1,6 @@
 //! Per-file parse cache. Key: abs path + size + mtime(sec) + parser version.
 //!
-//! Location (mac): `~/Library/Caches/lcc/scan/v{PARSER_VERSION}/{source}/{hash}.json`
+//! Location (mac): `~/Library/Caches/lcc/scan/v{PARSER_VERSION}/{tz}/{source}/{hash}.json`
 //! Override: `LCC_CACHE_DIR`.
 
 use std::fs;
@@ -14,7 +14,8 @@ use super::RawUse;
 use crate::types::Source;
 
 /// Bump to invalidate every cached file (PLAN: version bump → full rescan).
-pub const PARSER_VERSION: u32 = 1;
+/// v2: date strings honor `--timezone` / `[display].timezone`.
+pub const PARSER_VERSION: u32 = 2;
 
 #[derive(Debug, Default)]
 pub struct ScanStats {
@@ -130,6 +131,7 @@ fn fnv1a64_hex(s: &str) -> String {
 
 fn cache_path(root: &Path, abs: &str, source: Source, version: u32) -> PathBuf {
     root.join(format!("v{version}"))
+        .join(super::display_tz().cache_tag())
         .join(source.as_str())
         .join(format!("{}.json", fnv1a64_hex(abs)))
 }
