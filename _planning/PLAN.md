@@ -67,8 +67,8 @@
 | W3-3 | `--json` — 표와 같은 필드 | **됨** `_planning/reports/51_W3_3.md` — 한 객체. Filter 그대로. stdout에 스캔 없음 |
 | W3-4 | 타임존 설정 + 제목에 `Asia/Seoul` | **됨** `_planning/reports/52_W3_4.md` — `--timezone`/config가 제목+자정 귀속. 기본은 로컬 |
 | W3-5 | `--breakdown` : 제조사 합계 아래 `└─ opus-5` | **됨** `_planning/reports/53_W3_5.md` — 기본 불변. `--breakdown`만 트리 |
-| W3-6 | 폭 < 100이면 열 통째 드롭(캐시쓰기→캐시읽기→히트). `--compact`. **숫자는 자르지 않음** | `$12.`가 `$12.45`로 안 보임 |
-| W3-7 | 파이프/비tty면 박스 문자 없이 플레인. `--no-color` | 로그·봇에 붙일 수 있음 |
+| W3-6 | 폭 < 100이면 열 통째 드롭(캐시쓰기→캐시읽기→히트). `--compact`. **숫자는 자르지 않음** | **됨** `_planning/reports/54_W3_6.md` — `--compact`/폭<100에서 캐시쓰기→캐시읽기→히트 드롭. `$12.45` 유지 |
+| W3-7 | 파이프/비tty면 박스 문자 없이 플레인. `--no-color` | **됨** `_planning/reports/54_W3_6.md` — 비tty 플레인. `--no-color`/`NO_COLOR`면 B/T 강조 없음 |
 
 ### W4 — 장부가 남고, 구멍 메움
 

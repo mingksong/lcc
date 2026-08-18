@@ -2,6 +2,14 @@
 //! `k`/`M` stay plain. `B` (and `T`) get emphasis color when the tty allows it.
 
 use std::io::IsTerminal;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static NO_COLOR_FLAG: AtomicBool = AtomicBool::new(false);
+
+/// `--no-color` wins over tty / `FORCE_COLOR`.
+pub fn set_no_color(on: bool) {
+    NO_COLOR_FLAG.store(on, Ordering::Relaxed);
+}
 
 const RESET: &str = "\x1b[0m";
 const B_EMPHASIS: &str = "\x1b[1;93m"; // bold bright yellow
@@ -101,6 +109,9 @@ pub fn compact_u64(n: u64) -> Compact {
 }
 
 pub fn color_enabled() -> bool {
+    if NO_COLOR_FLAG.load(Ordering::Relaxed) {
+        return false;
+    }
     if std::env::var_os("NO_COLOR").is_some() {
         return false;
     }
@@ -154,5 +165,19 @@ mod tests {
         assert!(b.contains("109.0B"));
         assert!(b.contains('\u{1b}'));
         assert_eq!(compact_u64(109_000_335_537).painted(false), "109.0B");
+    }
+
+    #[test]
+    fn no_color_flag_disables() {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                set_no_color(false);
+            }
+        }
+        let _g = Reset;
+        set_no_color(true);
+        assert!(!color_enabled());
+        set_no_color(false);
     }
 }

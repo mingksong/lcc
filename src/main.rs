@@ -59,6 +59,14 @@ struct Cli {
     #[arg(long, global = true)]
     breakdown: bool,
 
+    /// 캐시쓰기·캐시읽기·히트 열을 강제 드롭. 숫자는 자르지 않음
+    #[arg(long, global = true)]
+    compact: bool,
+
+    /// B/T 강조 없음. `NO_COLOR`와 같음
+    #[arg(long, global = true)]
+    no_color: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -78,6 +86,7 @@ enum Commands {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     lcc::adapters::set_progress(cli.progress || !cli.json);
+    lcc::compact::set_no_color(cli.no_color);
     if matches!(cli.command, Some(Commands::Doctor)) {
         let probes = lcc::adapters::probe::probe_all();
         print!("{}", lcc::adapters::probe::format_doctor(&probes));
@@ -109,7 +118,8 @@ fn main() -> Result<()> {
     let out = if cli.json {
         report::render_json(&cfg, &fx, period, &filter, today)?
     } else {
-        report::render_filtered(&cfg, &fx, period, header.as_deref(), &filter, today)?
+        let style = lcc::render::Style::detect(cli.compact);
+        report::render_with(&cfg, &fx, period, header.as_deref(), &filter, today, style)?
     };
     print!("{out}");
     Ok(())

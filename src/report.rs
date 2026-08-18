@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::dateutil::{Window, Ymd};
 use crate::pricing;
-use crate::render::{self, Align};
+use crate::render::{self, Align, Style};
 use crate::subscription::{self, Config, Fixture};
 use crate::types::{Source, TokenBucket};
 
@@ -415,15 +415,46 @@ fn api_in_window(fx: &Fixture, source: Source, win: Window) -> anyhow::Result<Op
     Ok(if seen { Some(sum) } else { None })
 }
 
-fn token_cells(tokens: TokenBucket, api: f64) -> Vec<String> {
-    vec![
-        render::tokens(tokens.input),
-        render::tokens(tokens.output),
-        render::tokens(tokens.cache_read),
-        render::tokens(tokens.cache_write),
-        cache_cell(tokens),
-        render::money(api),
-    ]
+fn tok(n: u64, style: Style) -> String {
+    crate::compact::compact_u64(n).painted(style.color)
+}
+
+fn token_cells(tokens: TokenBucket, api: f64, style: Style) -> Vec<String> {
+    let mut cells = vec![tok(tokens.input, style), tok(tokens.output, style)];
+    if !style.drop_optional() {
+        cells.push(tok(tokens.cache_read, style));
+        cells.push(tok(tokens.cache_write, style));
+        cells.push(cache_cell(tokens));
+    }
+    cells.push(render::money(api));
+    cells
+}
+
+fn token_headers(style: Style) -> &'static [&'static str] {
+    if style.drop_optional() {
+        &["입력", "출력", "정가"]
+    } else {
+        &["입력", "출력", "캐시읽기", "캐시쓰기", "히트", "정가"]
+    }
+}
+
+fn token_aligns(style: Style) -> &'static [Align] {
+    if style.drop_optional() {
+        &[Align::Right, Align::Right, Align::Right]
+    } else {
+        &[
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Left,
+            Align::Right,
+        ]
+    }
+}
+
+fn dashes(n: usize) -> impl Iterator<Item = String> {
+    std::iter::repeat_with(|| "–".into()).take(n)
 }
 
 pub fn render(
@@ -450,6 +481,26 @@ pub fn render_filtered(
     filter: &Filter,
     today: Ymd,
 ) -> anyhow::Result<String> {
+    render_with(
+        cfg,
+        fx,
+        period,
+        extra_header,
+        filter,
+        today,
+        Style::wide_box(),
+    )
+}
+
+pub fn render_with(
+    cfg: &Config,
+    fx: &Fixture,
+    period: Period,
+    extra_header: Option<&str>,
+    filter: &Filter,
+    today: Ymd,
+    style: Style,
+) -> anyhow::Result<String> {
     let win = resolve_window(fx, period, filter, today)?;
     let wanted = filter.wanted();
     let vendors = source_rows_in(fx, win, wanted)?;
@@ -473,7 +524,7 @@ pub fn render_filtered(
         Some(zone) => format!("사용량 · {} · {zone}", period.title_ko()),
         None => format!("사용량 · {}", period.title_ko()),
     };
-    out.push_str(&render::box_title(&[&title, &win.label()]));
+    out.push_str(&render::box_title(&[&title, &win.label()], style));
     if let Some(header) = extra_header {
         out.push_str(header);
         out.push('\n');
@@ -488,88 +539,50 @@ pub fn render_filtered(
         tot.add(*tokens);
         tot_api += api;
         let mut row = vec![source.vendor().to_string()];
-        row.extend(token_cells(*tokens, *api));
+        row.extend(token_cells(*tokens, *api, style));
         vendor_table.push(row);
         if filter.breakdown {
             for model in models.iter().filter(|m| m.source == *source) {
                 let mut row = vec![format!("└─ {}", render::short_model(&model.model))];
-                row.extend(token_cells(model.tokens, model.api));
+                row.extend(token_cells(model.tokens, model.api, style));
                 vendor_table.push(row);
             }
         }
     }
+    let n_token = token_headers(style).len();
     if vendor_table.is_empty() {
-        vendor_table.push(vec![
-            "기록 없음".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-        ]);
+        let mut row = vec!["기록 없음".into()];
+        row.extend(dashes(n_token));
+        vendor_table.push(row);
     } else {
         let mut row = vec!["합계".into()];
-        row.extend(token_cells(tot, tot_api));
+        row.extend(token_cells(tot, tot_api, style));
         vendor_table.push(row);
     }
-    out.push_str(&render::table(
-        &["제조사", "입력", "출력", "캐시읽기", "캐시쓰기", "히트", "정가"],
-        &[
-            Align::Left,
-            Align::Right,
-            Align::Right,
-            Align::Right,
-            Align::Right,
-            Align::Left,
-            Align::Right,
-        ],
-        &vendor_table,
-    ));
+    let mut vendor_heads = vec!["제조사"];
+    vendor_heads.extend_from_slice(token_headers(style));
+    let mut vendor_aligns = vec![Align::Left];
+    vendor_aligns.extend_from_slice(token_aligns(style));
+    out.push_str(&render::table(&vendor_heads, &vendor_aligns, &vendor_table, style));
     out.push('\n');
 
     out.push_str("모델별  (캐시히트 = 캐시읽기 / (입력+캐시읽기))\n");
     let mut model_table: Vec<Vec<String>> = Vec::new();
     for row in &models {
         let mut cells = vec![render::short_model(&row.model), row.source.vendor().into()];
-        cells.extend(token_cells(row.tokens, row.api));
+        cells.extend(token_cells(row.tokens, row.api, style));
         model_table.push(cells);
     }
     if model_table.is_empty() {
-        model_table.push(vec![
-            "기록 없음".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-        ]);
+        let mut row = vec!["기록 없음".into(), "–".into()];
+        row.extend(dashes(n_token));
+        model_table.push(row);
     }
-    out.push_str(&render::table(
-        &[
-            "모델",
-            "제조사",
-            "입력",
-            "출력",
-            "캐시읽기",
-            "캐시쓰기",
-            "히트",
-            "정가",
-        ],
-        &[
-            Align::Left,
-            Align::Left,
-            Align::Right,
-            Align::Right,
-            Align::Right,
-            Align::Right,
-            Align::Left,
-            Align::Right,
-        ],
-        &model_table,
-    ));
+    let mut model_heads = vec!["모델", "제조사"];
+    model_heads.extend_from_slice(token_headers(style));
+    let mut model_aligns = vec![Align::Left, Align::Left];
+    model_aligns.extend_from_slice(token_aligns(style));
+    out.push_str(&render::table(&model_heads, &model_aligns, &model_table, style));
     out.push('\n');
 
     let bucket_head = match period {
@@ -582,6 +595,7 @@ pub fn render_filtered(
         Period::Weekly => "이번 주 · 제조사\n",
         Period::Monthly => "이번 달 주별 · 제조사\n",
     });
+    let drop = style.drop_optional();
     let mut bucket_table = Vec::new();
     let mut prev_label = String::new();
     for row in &buckets {
@@ -597,47 +611,43 @@ pub fn render_filtered(
             .unwrap_or_else(|| "–".into());
         let empty = row.source.is_none();
         if empty {
-            bucket_table.push(vec![
-                label,
-                "–".into(),
-                "–".into(),
-                "–".into(),
-                "–".into(),
-                "–".into(),
-            ]);
+            let mut cells = vec![label, "–".into(), "–".into(), "–".into()];
+            if !drop {
+                cells.push("–".into());
+            }
+            cells.push("–".into());
+            bucket_table.push(cells);
         } else {
-            bucket_table.push(vec![
+            let mut cells = vec![
                 label,
                 vendor,
-                render::tokens(row.tokens.input),
-                render::tokens(row.tokens.output),
-                render::tokens(row.tokens.cache_read),
-                render::money(row.api),
-            ]);
+                tok(row.tokens.input, style),
+                tok(row.tokens.output, style),
+            ];
+            if !drop {
+                cells.push(tok(row.tokens.cache_read, style));
+            }
+            cells.push(render::money(row.api));
+            bucket_table.push(cells);
         }
     }
     if bucket_table.is_empty() {
-        bucket_table.push(vec![
-            "–".into(),
-            "기록 없음".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-            "–".into(),
-        ]);
+        let mut cells = vec!["–".into(), "기록 없음".into(), "–".into(), "–".into()];
+        if !drop {
+            cells.push("–".into());
+        }
+        cells.push("–".into());
+        bucket_table.push(cells);
     }
-    out.push_str(&render::table(
-        &[bucket_head, "제조사", "입력", "출력", "캐시읽기", "정가"],
-        &[
-            Align::Left,
-            Align::Left,
-            Align::Right,
-            Align::Right,
-            Align::Right,
-            Align::Right,
-        ],
-        &bucket_table,
-    ));
+    let mut bucket_heads = vec![bucket_head, "제조사", "입력", "출력"];
+    let mut bucket_aligns = vec![Align::Left, Align::Left, Align::Right, Align::Right];
+    if !drop {
+        bucket_heads.push("캐시읽기");
+        bucket_aligns.push(Align::Right);
+    }
+    bucket_heads.push("정가");
+    bucket_aligns.push(Align::Right);
+    out.push_str(&render::table(&bucket_heads, &bucket_aligns, &bucket_table, style));
     out.push('\n');
 
     let missing = models
@@ -1309,5 +1319,122 @@ mod tests {
         let kids = v["vendors"][0]["models"].as_array().unwrap();
         assert!(kids.iter().all(|m| m["vendor"] == "Anthropic"));
         assert!(!v.to_string().contains("OpenAI"));
+    }
+
+    fn style_at(width: Option<usize>, compact: bool, boxed: bool) -> Style {
+        Style {
+            width,
+            compact,
+            color: false,
+            boxed,
+        }
+    }
+
+    fn monthly_with(style: Style) -> String {
+        render_with(
+            &Config::bundled(),
+            &month_fx(),
+            Period::Monthly,
+            None,
+            &Filter::none(),
+            today(),
+            style,
+        )
+        .unwrap()
+    }
+
+    fn assert_money_intact(text: &str) {
+        let mut i = 0;
+        let bytes = text.as_bytes();
+        while i < bytes.len() {
+            if bytes[i] == b'$' {
+                let rest = &text[i..];
+                let token: String = rest
+                    .chars()
+                    .take_while(|c| !c.is_whitespace() && *c != '│')
+                    .collect();
+                assert!(
+                    token.len() >= 5
+                        && token.starts_with('$')
+                        && token.chars().nth(token.len() - 3) == Some('.')
+                        && token.chars().rev().take(2).all(|c| c.is_ascii_digit()),
+                    "truncated money: {token:?}"
+                );
+                assert!(!token.ends_with('.'), "truncated money: {token:?}");
+                i += token.len();
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn default_wide_tty_keeps_cache_cols_and_box() {
+        let text = render(&Config::bundled(), &month_fx(), Period::Monthly, None).unwrap();
+        assert!(text.contains("캐시쓰기"));
+        assert!(text.contains("캐시읽기"));
+        assert!(text.contains("히트"));
+        assert!(text.contains('┌'));
+        assert!(text.contains('│'));
+        assert_money_intact(&text);
+    }
+
+    fn col_headers(text: &str) -> String {
+        text.lines()
+            .filter(|l| l.contains("정가") && (l.contains("제조사") || l.contains("모델") || l.contains("주")))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn compact_or_narrow_drops_cache_write_then_read_then_hit() {
+        for style in [
+            style_at(None, true, true),
+            style_at(Some(99), false, true),
+            style_at(Some(80), true, true),
+        ] {
+            let text = monthly_with(style);
+            let heads = col_headers(&text);
+            assert!(!heads.contains("캐시쓰기"), "still has 캐시쓰기: {style:?}\n{heads}");
+            assert!(!heads.contains("캐시읽기"), "still has 캐시읽기: {style:?}\n{heads}");
+            assert!(!heads.contains("히트"), "still has 히트: {style:?}\n{heads}");
+            assert!(heads.contains("입력"));
+            assert!(heads.contains("출력"));
+            assert!(heads.contains("정가"));
+            assert_money_intact(&text);
+        }
+        let keep = col_headers(&monthly_with(style_at(Some(100), false, true)));
+        assert!(keep.contains("캐시쓰기"));
+        assert!(keep.contains("캐시읽기"));
+        assert!(keep.contains("히트"));
+    }
+
+    #[test]
+    fn compact_boxed_lines_fit_80() {
+        let text = monthly_with(style_at(Some(80), true, true));
+        let max = text.lines().map(render::disp_w).max().unwrap_or(0);
+        assert!(max <= 80, "line width {max} > 80\n{text}");
+        assert_money_intact(&text);
+    }
+
+    #[test]
+    fn plain_has_no_table_box() {
+        let text = monthly_with(style_at(None, false, false));
+        for ch in ['┌', '┐', '│', '╭', '╮', '╰', '╯', '┬', '┴', '┼', '├', '┤'] {
+            assert!(!text.contains(ch), "plain still has {ch}");
+        }
+        assert!(text.contains("제조사별"));
+        assert!(text.contains("Anthropic"));
+        assert!(text.contains("캐시쓰기"));
+        assert_money_intact(&text);
+    }
+
+    #[test]
+    fn json_ignores_compact_and_plain() {
+        let v = json_monthly(Filter::none(), today());
+        assert!(v.is_object());
+        assert!(v["vendors"][0].get("cache_write").is_some());
+        assert!(v["vendors"][0].get("cache_read").is_some());
+        assert!(v["vendors"][0].get("hit").is_some());
     }
 }

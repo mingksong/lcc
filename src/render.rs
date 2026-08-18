@@ -69,7 +69,115 @@ fn pad_cell(s: &str, width: usize, right: bool) -> String {
     }
 }
 
-pub fn box_title(lines: &[&str]) -> String {
+/// How the dashboard is drawn. Tests inject `width`; CLI uses `detect`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Style {
+    pub width: Option<usize>,
+    pub compact: bool,
+    pub color: bool,
+    pub boxed: bool,
+}
+
+impl Style {
+    /// Wide boxed tty. Used by `render` so existing snapshots stay put.
+    pub fn wide_box() -> Self {
+        Self {
+            width: None,
+            compact: false,
+            color: crate::compact::color_enabled(),
+            boxed: true,
+        }
+    }
+
+    /// `--compact` + COLUMNS/tty + pipe/`--no-color`.
+    pub fn detect(compact: bool) -> Self {
+        Self {
+            width: detect_width(),
+            compact,
+            color: crate::compact::color_enabled(),
+            boxed: std::io::IsTerminal::is_terminal(&std::io::stdout()),
+        }
+    }
+
+    /// Drop 캐시쓰기 → 캐시읽기 → 히트 (all three at width < 100 or `--compact`).
+    pub fn drop_optional(self) -> bool {
+        self.compact || matches!(self.width, Some(w) if w < 100)
+    }
+}
+
+/// `COLUMNS` first, then tty winsize. `None` if neither works.
+pub fn detect_width() -> Option<usize> {
+    if let Ok(raw) = std::env::var("COLUMNS") {
+        if let Ok(n) = raw.trim().parse::<usize>() {
+            if n > 0 {
+                return Some(n);
+            }
+        }
+    }
+    tty_cols()
+}
+
+#[cfg(unix)]
+fn tty_cols() -> Option<usize> {
+    use std::io::IsTerminal;
+    use std::os::fd::AsRawFd;
+
+    if !std::io::stdout().is_terminal() {
+        return None;
+    }
+
+    #[repr(C)]
+    struct WinSize {
+        ws_row: u16,
+        ws_col: u16,
+        ws_xpixel: u16,
+        ws_ypixel: u16,
+    }
+
+    extern "C" {
+        fn ioctl(fd: i32, request: std::ffi::c_ulong, argp: *mut WinSize) -> i32;
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    const TIOCGWINSZ: std::ffi::c_ulong = 0x5413;
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "dragonfly",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    const TIOCGWINSZ: std::ffi::c_ulong = 0x4008_7468;
+
+    let mut ws = WinSize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let rc = unsafe { ioctl(std::io::stdout().as_raw_fd(), TIOCGWINSZ, &mut ws) };
+    if rc == 0 && ws.ws_col > 0 {
+        Some(ws.ws_col as usize)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn tty_cols() -> Option<usize> {
+    None
+}
+
+pub fn box_title(lines: &[&str], style: Style) -> String {
+    if !style.boxed {
+        let mut out = String::new();
+        for line in lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+        return out;
+    }
     let width = lines.iter().map(|l| disp_w(l)).max().unwrap_or(0).max(36);
     let inner = width + 2;
     let mut out = String::new();
@@ -97,7 +205,7 @@ pub enum Align {
     Right,
 }
 
-pub fn table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>]) -> String {
+pub fn table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>], style: Style) -> String {
     let cols = headers.len();
     let mut widths: Vec<usize> = headers.iter().map(|h| disp_w(h)).collect();
     for row in rows {
@@ -107,6 +215,10 @@ pub fn table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>]) -> String
     }
     for w in &mut widths {
         *w = (*w).max(4);
+    }
+
+    if !style.boxed {
+        return plain_table(headers, aligns, rows, &widths);
     }
 
     let mut out = String::new();
@@ -124,6 +236,36 @@ pub fn table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>]) -> String
     }
     out.push_str(&border('└', '┴', '┘', &widths));
     out
+}
+
+fn plain_table(headers: &[&str], aligns: &[Align], rows: &[Vec<String>], widths: &[usize]) -> String {
+    let cols = headers.len();
+    let mut out = String::new();
+    out.push_str(&plain_line(
+        headers.iter().map(|s| s.to_string()).collect(),
+        aligns,
+        widths,
+    ));
+    for row in rows {
+        let cells: Vec<String> = (0..cols)
+            .map(|i| row.get(i).cloned().unwrap_or_default())
+            .collect();
+        out.push_str(&plain_line(cells, aligns, widths));
+    }
+    out
+}
+
+fn plain_line(cells: Vec<String>, aligns: &[Align], widths: &[usize]) -> String {
+    let mut s = String::new();
+    for (i, cell) in cells.iter().enumerate() {
+        if i > 0 {
+            s.push_str("  ");
+        }
+        let right = matches!(aligns.get(i), Some(Align::Right));
+        s.push_str(&pad_cell(cell, widths[i], right));
+    }
+    s.push('\n');
+    s
 }
 
 fn border(left: char, mid: char, right: char, widths: &[usize]) -> String {
@@ -177,5 +319,50 @@ mod tests {
     fn short_model_strips_vendor() {
         assert_eq!(short_model("claude-opus-4-6"), "opus-4-6");
         assert_eq!(short_model("gpt-5.6-terra"), "terra");
+    }
+
+    fn sample_style(boxed: bool, compact: bool, width: Option<usize>) -> Style {
+        Style {
+            width,
+            compact,
+            color: false,
+            boxed,
+        }
+    }
+
+    #[test]
+    fn drop_optional_at_width_under_100_or_compact() {
+        assert!(sample_style(true, true, Some(200)).drop_optional());
+        assert!(sample_style(true, false, Some(99)).drop_optional());
+        assert!(!sample_style(true, false, Some(100)).drop_optional());
+        assert!(!sample_style(true, false, None).drop_optional());
+    }
+
+    #[test]
+    fn plain_table_has_no_box_chrome() {
+        let text = table(
+            &["A", "B"],
+            &[Align::Left, Align::Right],
+            &[vec!["x".into(), "$12.45".into()]],
+            sample_style(false, false, None),
+        );
+        for ch in ['┌', '┐', '│', '─', '╭', '╮', '╰', '╯', '┬', '┴', '┼', '├', '┤'] {
+            assert!(!text.contains(ch), "plain still has {ch}: {text}");
+        }
+        assert!(text.contains("$12.45"));
+        assert!(!text.split_whitespace().any(|t| t == "$12."));
+    }
+
+    #[test]
+    fn boxed_table_keeps_chrome() {
+        let text = table(
+            &["A", "B"],
+            &[Align::Left, Align::Right],
+            &[vec!["x".into(), "$12.45".into()]],
+            sample_style(true, false, None),
+        );
+        assert!(text.contains('┌'));
+        assert!(text.contains('│'));
+        assert!(text.contains("$12.45"));
     }
 }
