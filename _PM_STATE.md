@@ -1,0 +1,114 @@
+# _PM_STATE — llm_cost_checker
+
+> 상태가 바뀌면 이 문서를 먼저 고치고 작업한다.
+> 재접속·세션 교체 시 대화를 믿지 말고 이 파일만 읽는다.
+
+## 목표
+
+매일 쓰는 코딩 에이전트(Claude Code, Codex, OpenCode, Cursor)의 **모델별 실제 토큰량**을 로컬에서 읽고, API 정가 기준 **예상 금액**과 **구독제 대비 초과/절약**을 보여주는 **가벼운 CLI**.
+
+한 문장: 구독 사용자용 경량 토큰·비용 장부.
+
+## 문서 지도
+
+| 문서 | 역할 |
+| --- | --- |
+| `_PM_STATE.md` | 진입점 · Ledger · 현재 상태 |
+| `_planning/BRIEF.md` | 제품 헌법 (무엇을 만들지) |
+| `_planning/RUBRIC.md` | 웨이브 채점기준 |
+| `_planning/orders/` | 발주서 정본 |
+| `vendor/` | 업스트림 클론 (읽기 전용, gitignore) |
+
+폐기된 문서: 없음.
+
+충돌 시 우선순위: BRIEF > 발주서 > 워커 산출물.
+
+## 현재 상태
+
+- Orca Run `run_d9aecdbe1be2`. git init만 (커밋 없음).
+- 웨이브 0 clone **PASS**. 웨이브 1 4RE **PASS**. 웨이브 2 synth **PASS**.
+- 워커 탭 전부 닫음. 게이트 해소 (Rust / Cursor API / DEV-1).
+- 정본 산출: `_planning/reports/0{0..5}_*.md`
+- CLI 대시보드: `daily`/`weekly`/`monthly`. 본화면=모델별 토큰+캐시히트. 구독=본전 화살표.
+- 다음: DEV-2 어댑터 (지금 숫자는 fixtures/month.json).
+
+## 에이전트 명부
+
+| 역할 | harness | 모델 | 상태 |
+| --- | --- | --- | --- |
+| 총괄 | grok | grok-4.6 (이 탭) | 진행 중 |
+| clone | grok medium | PASS · 탭 닫음 |
+| RE-ccusage | grok xhigh | PASS · `01_CCUSAGE.md` |
+| RE-AIUsage | grok xhigh | PASS · `02_AIUSAGE.md` |
+| RE-tracker | grok xhigh | PASS · `03_LLM_TOKEN_TRACKER.md` |
+| RE-tokscale | grok xhigh | PASS · `04_TOKSCALE.md` |
+| synth | grok high | PASS · `05_SYNTH.md` |
+
+배정 근거: 사용자 명시 (단순=medium, 고차원=high, 코드분석/RE=xhigh).
+기본 표(DEFAULT-ASSIGNMENT)의 “총괄이 grok이면 grok 자식을 띄우지 마라”를 **사용자 지시로 덮어씀**.
+
+## 운영 지식
+
+- Orca CLI: `/opt/homebrew/bin/orca` (skills get 로 가이드).
+- 커스텀 effort는 `worker-start --agent grok`로 못 박음 → `terminal create --command` + `dispatch --inject`.
+- 워커 커맨드: `grok --model grok-4.6 --effort <medium|high|xhigh> --always-approve --no-subagents`
+- 끝난 워커 탭은 같은 턴에 `orca terminal close --terminal <h> --tab --json`.
+- 이 폴더는 Orca repo `913e6343-ab72-4199-9bef-d1617c6e017e`, worktree current.
+- gh: `mingksong` 로그인됨. GitHub 포크는 아직 안 함 (클론만).
+- 다른 집 탭(HouseHunter, mullet 등)을 닫지 말 것.
+
+## Ledger
+
+### DECISIONS
+
+| id | 결정 | 근거 | 증거 |
+| --- | --- | --- | --- |
+| D1 | 제품은 신규 경량 CLI. 업스트림 하나를 포크해 본진으로 쓰지 않음 | 사용자는 “필요한 기능만 붙인 경량”을 원함. 4레포는 재료 | BRIEF |
+| D2 | 분석용으로 `vendor/`에 클론. GitHub 포크 안 함 | 추출이 목적. 사용자 DEV-1 선택으로 확정 | 이 파일 |
+| D3 | v1 소스: Claude Code, Codex, OpenCode, Cursor만 | 사용자 명시. 나머지 백로그 | BRIEF |
+| D4 | 과금 모델: API 정가 환산 + 구독 대비 델타 | 사용자는 종량제가 아님 | BRIEF |
+| D5 | 모델 배정: grok-4.6 medium/high/xhigh | 사용자 명시 오버라이드 | 사용자 메시지 |
+| D6 | 본진은 ccusage 3어댑터 슬림 재구현. crate 벤더 금지 | 4 RE + synth | `_planning/reports/05_SYNTH.md` §1 |
+| D7 | tracker·AIUsage 앱/프록시 DROP. tokscale는 경로 치트시트만 | 4소스 로컬 리더가 ccusage에 있음. Cursor만 공백 | 05_SYNTH §1–2 |
+| D8 | 구독 산식: api$(토큰×수동단가) − sub$×\|D\|/days(M). 소스별 귀속 | 네 레포 모두 vs-sub 없음. 신규 | 05_SYNTH §3, 사용자 구독표 |
+| D9 | 일할=캘린더(A1). Grok $300은 포트폴리오 합계만(A3). Cursor 무데이터는 delta 계산 안 함(A4). reasoning 과금 제외(A5). stored cost 무시(A6). 티어 생략(A8) | synth 권고 채택 | 05_SYNTH §3.4 |
+| D10 | 구현 언어 Rust. 바이너리 가칭 `lcc` | 사용자 확정 | 이 파일 |
+| D11 | Cursor v1 = tokscale식 API→CSV sync. 로컬-only의 유일한 예외 | 사용자 확정 | BRIEF |
+| D12 | 업스트림 GitHub 포크 안 함 | 사용자 DEV-1 선택 | 이 파일 |
+
+### OPEN
+
+| id | 질문 | 담당 | 상태 |
+| --- | --- | --- | --- |
+| Q1 | Claude / Codex / Cursor / OpenCode 각각 무슨 구독·월 얼마? | 사용자 | 해소 — FACTS 참고 |
+| Q2 | GitHub 포크 | 사용자 | 해소 — 안 함 (DEV-1 선택, 포크 옵션 거절) |
+| Q3 | CLI 구현 언어 | 사용자 | 해소 — Rust |
+| Q4 | Cursor v1 | 사용자 | 해소 — API sync까지 v1 (로컬-only 예외) |
+| Q5 | DEV-1 착수 | 사용자 | 해소 — 바로 |
+
+### FACTS
+
+| 주장 | 포인터 | 확신 | 검증 |
+| --- | --- | --- | --- |
+| ccusage: Rust, 17984★, 16MB, “npx ccusage” | `gh repo view ccusage/ccusage` | high | 예 |
+| AIUsage: Swift, 502★, 구독/쿼터/프록시 대시보드 | `gh repo view sylearn/AIUsage` | high | 예 |
+| llm-token-tracker: TS, 4★, 209KB, OpenAI/Claude API+MCP | `gh repo view wn01011/llm-token-tracker` | high | 예 |
+| tokscale: Rust, 5019★, 98MB, claude/codex/cursor/opencode 포함 | `gh repo view junhoyeo/tokscale` | high | 예 |
+| “aiserve”가 어느 패키지인지는 미확인 | — | low | 추측 |
+| Claude Code 구독 $200 × 2계정, 2026-09-13부터 1계정 | 사용자 답 2026-08-18 | high | 예 |
+| Codex 구독 $200 | 사용자 답 2026-08-18 | high | 예 |
+| Cursor Ultra $200 | 사용자 답 2026-08-18 | high | 예 |
+| OpenCode Go $10 | 사용자 답 2026-08-18 | high | 예 |
+| Grok Superheavy $300 (v1 어댑터 밖, 본인 사용) | 사용자 답 2026-08-18 | high | 예 |
+| 월 구독 합계 현재 $1110, 9/13 이후 $910 (200+300+200+200+10) | CALC from 위 | high | 예 |
+
+### UNKNOWNS
+
+- 이 머신 `~/.claude` / `~/.codex` / `opencode.db` / `~/.cursor` 실재 여부
+- Cursor 네이티브 로컬 토큰 스키마 (4레포 모두 없음)
+- reasoning ⊂ output 실세션 대조
+
+## 다음 할 일
+
+1. DEV-2: CC/Codex/OpenCode 로컬 파서 + Cursor API→CSV
+2. DEV-3: `today` / `daily` / `by-model` 연결

@@ -1,0 +1,155 @@
+{
+  "days": [
+    {
+      "date": "2026-08-03",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 40000, "output": 6000, "cache_read": 500000, "cache_write": 20000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-terra", "input": 90000, "output": 8000, "cache_read": 40000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 200000, "output": 5000, "cache_read": 0, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-08",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-sonnet-4-6", "input": 180000, "output": 10000, "cache_read": 8000, "cache_write": 0 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-luna", "input": 120000, "output": 15000, "cache_read": 0, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 400000, "output": 12000, "cache_read": 20000, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-12",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 80000, "output": 12000, "cache_read": 920000, "cache_write": 60000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-terra", "input": 200000, "output": 15000, "cache_read": 180000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 50000, "output": 8000, "cache_read": 0, "cache_write": 400000 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-13",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-sonnet-4-6", "input": 400000, "output": 22000, "cache_read": 18000, "cache_write": 5000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-luna", "input": 300000, "output": 40000, "cache_read": 0, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 1200000, "output": 30000, "cache_read": 0, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-14",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 60000, "output": 9000, "cache_read": 1100000, "cache_write": 40000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-terra", "input": 150000, "output": 20000, "cache_read": 400000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 900000, "output": 20000, "cache_read": 100000, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-17",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 90000, "output": 14000, "cache_read": 800000, "cache_write": 30000 },
+          { "model": "claude-sonnet-4-6", "input": 250000, "output": 18000, "cache_read": 12000, "cache_write": 0 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-sol", "input": 80000, "output": 10000, "cache_read": 20000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 1500000, "output": 40000, "cache_read": 200000, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-18",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 70000, "output": 11000, "cache_read": 950000, "cache_write": 25000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-terra", "input": 220000, "output": 18000, "cache_read": 250000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 800000, "output": 25000, "cache_read": 50000, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-21",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 50000, "output": 8000, "cache_read": 700000, "cache_write": 15000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-terra", "input": 110000, "output": 9000, "cache_read": 90000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 600000, "output": 18000, "cache_read": 40000, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-26",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-sonnet-4-6", "input": 220000, "output": 14000, "cache_read": 15000, "cache_write": 0 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-sol", "input": 60000, "output": 7000, "cache_read": 10000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 350000, "output": 10000, "cache_read": 0, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    },
+    {
+      "date": "2026-08-31",
+      "sources": {
+        "claude-code": [
+          { "model": "claude-opus-4-6", "input": 45000, "output": 7000, "cache_read": 610000, "cache_write": 10000 }
+        ],
+        "codex": [
+          { "model": "gpt-5.6-terra", "input": 80000, "output": 6000, "cache_read": 70000, "cache_write": 0 }
+        ],
+        "opencode": [
+          { "model": "grok-4.6", "input": 280000, "output": 9000, "cache_read": 30000, "cache_write": 0 }
+        ],
+        "cursor": null
+      }
+    }
+  ]
+}

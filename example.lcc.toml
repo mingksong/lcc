@@ -1,0 +1,9 @@
+# Copy to $XDG_CONFIG_HOME/lcc/lcc.toml (or pass --config).
+# 2026-09-13: set claude_code.accounts = 1.
+
+[subscriptions]
+claude_code = { usd_per_month = 200, accounts = 2 }
+codex = { usd_per_month = 200, accounts = 1 }
+cursor = { usd_per_month = 200, accounts = 1 }
+opencode = { usd_per_month = 10, accounts = 1 }
+grok = { usd_per_month = 300, accounts = 1, include_in_total = true }

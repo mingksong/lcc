@@ -1,0 +1,600 @@
+//! Human dashboard: models first, then the period, then 본전.
+
+use std::collections::BTreeMap;
+
+use crate::dateutil::{Window, Ymd};
+use crate::pricing;
+use crate::render::{self, Align};
+use crate::subscription::{self, Config, Fixture};
+use crate::types::{Source, TokenBucket};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Period {
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+impl Period {
+    pub fn title_ko(self) -> &'static str {
+        match self {
+            Period::Daily => "일간",
+            Period::Weekly => "주간",
+            Period::Monthly => "월간",
+        }
+    }
+}
+
+/// Heuristic, not a lab result. Hit = cache_read / (input + cache_read).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CacheFlag {
+    None,
+    Ok,
+    Low,
+    High,
+    WriteOnly,
+}
+
+impl CacheFlag {
+    pub fn mark(self) -> &'static str {
+        match self {
+            CacheFlag::None => "–",
+            CacheFlag::Ok => "·정상",
+            CacheFlag::Low => "↓낮음",
+            CacheFlag::High => "↑높음",
+            CacheFlag::WriteOnly => "!쓰기만",
+        }
+    }
+}
+
+pub fn cache_flag(tokens: TokenBucket) -> CacheFlag {
+    const MIN_PROMPT: u64 = 10_000;
+    if tokens.cache_write > 0 && tokens.cache_read * 10 < tokens.cache_write {
+        return CacheFlag::WriteOnly;
+    }
+    match tokens.cache_hit() {
+        None => CacheFlag::None,
+        Some(h) if tokens.total_prompt() >= MIN_PROMPT && h < 0.20 => CacheFlag::Low,
+        Some(h) if h >= 0.80 => CacheFlag::High,
+        Some(_) => CacheFlag::Ok,
+    }
+}
+
+pub fn cache_cell(tokens: TokenBucket) -> String {
+    match tokens.cache_hit() {
+        None if tokens.cache_write == 0 => "–".into(),
+        None => format!("– {}", CacheFlag::WriteOnly.mark()),
+        Some(h) => format!("{:>2.0}% {}", h * 100.0, cache_flag(tokens).mark()),
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ModelRow {
+    pub model: String,
+    pub source: Source,
+    pub tokens: TokenBucket,
+    pub api: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct BucketRow {
+    pub label: String,
+    pub source: Option<Source>,
+    pub tokens: TokenBucket,
+    pub api: f64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BreakEven {
+    Yes,
+    NotYet,
+    Missing,
+}
+
+impl BreakEven {
+    pub fn mark(self) -> &'static str {
+        match self {
+            BreakEven::Yes => "↑ 본전",
+            BreakEven::NotYet => "↓ 아직",
+            BreakEven::Missing => "· 없음",
+        }
+    }
+}
+
+pub fn break_even(api: Option<f64>, monthly: f64) -> BreakEven {
+    match api {
+        None => BreakEven::Missing,
+        Some(x) if x >= monthly => BreakEven::Yes,
+        Some(_) => BreakEven::NotYet,
+    }
+}
+
+struct LineRef<'a> {
+    date: &'a str,
+    source: Source,
+    model: &'a str,
+    tokens: TokenBucket,
+}
+
+fn anchor(fx: &Fixture) -> anyhow::Result<Ymd> {
+    Ymd::parse(fx.last_date()?)
+}
+
+pub fn window_for(fx: &Fixture, period: Period) -> anyhow::Result<Window> {
+    let a = anchor(fx)?;
+    Ok(match period {
+        Period::Daily => {
+            // last 14 days including the latest day — not "whatever happens to be in the file"
+            let mut start = a;
+            for _ in 0..13 {
+                start = start.prev();
+            }
+            Window { start, end: a }
+        }
+        Period::Weekly => Window {
+            start: a.monday(),
+            end: a.sunday(),
+        },
+        Period::Monthly => Window {
+            start: a.first_of_month(),
+            end: a.last_of_month(),
+        },
+    })
+}
+
+fn collect_lines<'a>(fx: &'a Fixture, win: Window) -> anyhow::Result<Vec<LineRef<'a>>> {
+    let mut out = Vec::new();
+    for day in &fx.days {
+        let d = Ymd::parse(&day.date)?;
+        if !win.contains(d) {
+            continue;
+        }
+        for source in Source::LIVE {
+            let Some(entries) = Fixture::entries_on(day, source) else {
+                continue;
+            };
+            for line in entries.lines() {
+                out.push(LineRef {
+                    date: &day.date,
+                    source,
+                    model: &line.model,
+                    tokens: line.tokens,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn model_rows(fx: &Fixture, win: Window) -> anyhow::Result<Vec<ModelRow>> {
+    let mut map: BTreeMap<(Source, String), TokenBucket> = BTreeMap::new();
+    for line in collect_lines(fx, win)? {
+        map.entry((line.source, line.model.to_string()))
+            .or_default()
+            .add(line.tokens);
+    }
+    let mut rows = Vec::new();
+    for ((source, model), tokens) in map {
+        let api = pricing::cost_lenient(
+            &model,
+            tokens.input,
+            tokens.output,
+            tokens.cache_read,
+            tokens.cache_write,
+        );
+        rows.push(ModelRow {
+            model,
+            source,
+            tokens,
+            api,
+        });
+    }
+    rows.sort_by(|a, b| {
+        b.tokens
+            .total_prompt()
+            .cmp(&a.tokens.total_prompt())
+            .then(a.model.cmp(&b.model))
+    });
+    Ok(rows)
+}
+
+fn slot_label(a: Ymd, b: Ymd) -> String {
+    if a == b {
+        a.md()
+    } else {
+        format!("{}–{}", a.md(), b.md())
+    }
+}
+
+fn slots(period: Period, win: Window) -> Vec<(String, Ymd, Ymd)> {
+    match period {
+        Period::Daily | Period::Weekly => win
+            .days()
+            .into_iter()
+            .map(|d| (d.iso(), d, d))
+            .collect(),
+        Period::Monthly => win
+            .weeks()
+            .into_iter()
+            .map(|(a, b)| (slot_label(a, b), a, b))
+            .collect(),
+    }
+}
+
+pub fn source_rows(fx: &Fixture, win: Window) -> anyhow::Result<Vec<(Source, TokenBucket, f64)>> {
+    let mut map: BTreeMap<Source, (TokenBucket, f64)> = BTreeMap::new();
+    for line in collect_lines(fx, win)? {
+        let e = map.entry(line.source).or_insert((TokenBucket::default(), 0.0));
+        e.0.add(line.tokens);
+        e.1 += pricing::cost_lenient(
+            line.model,
+            line.tokens.input,
+            line.tokens.output,
+            line.tokens.cache_read,
+            line.tokens.cache_write,
+        );
+    }
+    Ok(Source::LIVE
+        .into_iter()
+        .filter_map(|s| map.remove(&s).map(|(t, api)| (s, t, api)))
+        .collect())
+}
+
+pub fn bucket_rows(fx: &Fixture, period: Period, win: Window) -> anyhow::Result<Vec<BucketRow>> {
+    let lines = collect_lines(fx, win)?;
+    let mut rows = Vec::new();
+    for (label, a, b) in slots(period, win) {
+        let mut per: BTreeMap<Source, (TokenBucket, f64)> = BTreeMap::new();
+        for line in &lines {
+            let d = Ymd::parse(line.date)?;
+            if d < a || d > b {
+                continue;
+            }
+            let e = per.entry(line.source).or_insert((TokenBucket::default(), 0.0));
+            e.0.add(line.tokens);
+            e.1 += pricing::cost_lenient(
+                line.model,
+                line.tokens.input,
+                line.tokens.output,
+                line.tokens.cache_read,
+                line.tokens.cache_write,
+            );
+        }
+        if per.is_empty() {
+            if period != Period::Daily {
+                rows.push(BucketRow {
+                    label,
+                    source: None,
+                    tokens: TokenBucket::default(),
+                    api: 0.0,
+                });
+            }
+            continue;
+        }
+        for source in Source::LIVE {
+            let Some((tokens, api)) = per.remove(&source) else {
+                continue;
+            };
+            rows.push(BucketRow {
+                label: label.clone(),
+                source: Some(source),
+                tokens,
+                api,
+            });
+        }
+    }
+    Ok(rows)
+}
+
+fn api_in_window(fx: &Fixture, source: Source, win: Window) -> anyhow::Result<Option<f64>> {
+    let mut sum = 0.0;
+    let mut seen = false;
+    for line in collect_lines(fx, win)? {
+        if line.source != source {
+            continue;
+        }
+        seen = true;
+        sum += pricing::cost_lenient(
+            line.model,
+            line.tokens.input,
+            line.tokens.output,
+            line.tokens.cache_read,
+            line.tokens.cache_write,
+        );
+    }
+    Ok(if seen { Some(sum) } else { None })
+}
+
+fn token_cells(tokens: TokenBucket, api: f64) -> Vec<String> {
+    vec![
+        render::tokens(tokens.input),
+        render::tokens(tokens.output),
+        render::tokens(tokens.cache_read),
+        render::tokens(tokens.cache_write),
+        cache_cell(tokens),
+        render::money(api),
+    ]
+}
+
+pub fn render(cfg: &Config, fx: &Fixture, period: Period) -> anyhow::Result<String> {
+    let win = window_for(fx, period)?;
+    let vendors = source_rows(fx, win)?;
+    let models = model_rows(fx, win)?;
+    let buckets = bucket_rows(fx, period, win)?;
+    let mut out = String::new();
+
+    out.push_str(&render::box_title(&[
+        &format!("사용량 · {}", period.title_ko()),
+        &win.label(),
+    ]));
+    out.push('\n');
+
+    out.push_str("제조사별  (Cursor 경유분은 로컬 장부 없음)\n");
+    let mut vendor_table: Vec<Vec<String>> = Vec::new();
+    let mut tot = TokenBucket::default();
+    let mut tot_api = 0.0;
+    for (source, tokens, api) in &vendors {
+        tot.add(*tokens);
+        tot_api += api;
+        let mut row = vec![source.vendor().to_string()];
+        row.extend(token_cells(*tokens, *api));
+        vendor_table.push(row);
+    }
+    if vendor_table.is_empty() {
+        vendor_table.push(vec![
+            "기록 없음".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+        ]);
+    } else {
+        let mut row = vec!["합계".into()];
+        row.extend(token_cells(tot, tot_api));
+        vendor_table.push(row);
+    }
+    out.push_str(&render::table(
+        &["제조사", "입력", "출력", "캐시읽기", "캐시쓰기", "히트", "정가"],
+        &[
+            Align::Left,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Left,
+            Align::Right,
+        ],
+        &vendor_table,
+    ));
+    out.push('\n');
+
+    out.push_str("모델별  (캐시히트 = 캐시읽기 / (입력+캐시읽기))\n");
+    let mut model_table: Vec<Vec<String>> = Vec::new();
+    for row in &models {
+        let mut cells = vec![render::short_model(&row.model), row.source.vendor().into()];
+        cells.extend(token_cells(row.tokens, row.api));
+        model_table.push(cells);
+    }
+    if model_table.is_empty() {
+        model_table.push(vec![
+            "기록 없음".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+        ]);
+    }
+    out.push_str(&render::table(
+        &[
+            "모델",
+            "제조사",
+            "입력",
+            "출력",
+            "캐시읽기",
+            "캐시쓰기",
+            "히트",
+            "정가",
+        ],
+        &[
+            Align::Left,
+            Align::Left,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Left,
+            Align::Right,
+        ],
+        &model_table,
+    ));
+    out.push('\n');
+
+    let bucket_head = match period {
+        Period::Daily => "날짜",
+        Period::Weekly => "날짜",
+        Period::Monthly => "주",
+    };
+    out.push_str(match period {
+        Period::Daily => "날짜 · 제조사\n",
+        Period::Weekly => "이번 주 · 제조사\n",
+        Period::Monthly => "이번 달 주별 · 제조사\n",
+    });
+    let mut bucket_table = Vec::new();
+    let mut prev_label = String::new();
+    for row in &buckets {
+        let label = if row.label == prev_label {
+            String::new()
+        } else {
+            prev_label = row.label.clone();
+            row.label.clone()
+        };
+        let vendor = row
+            .source
+            .map(|s| s.vendor().to_string())
+            .unwrap_or_else(|| "–".into());
+        let empty = row.source.is_none();
+        if empty {
+            bucket_table.push(vec![
+                label,
+                "–".into(),
+                "–".into(),
+                "–".into(),
+                "–".into(),
+                "–".into(),
+            ]);
+        } else {
+            bucket_table.push(vec![
+                label,
+                vendor,
+                render::tokens(row.tokens.input),
+                render::tokens(row.tokens.output),
+                render::tokens(row.tokens.cache_read),
+                render::money(row.api),
+            ]);
+        }
+    }
+    if bucket_table.is_empty() {
+        bucket_table.push(vec![
+            "–".into(),
+            "기록 없음".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+            "–".into(),
+        ]);
+    }
+    out.push_str(&render::table(
+        &[bucket_head, "제조사", "입력", "출력", "캐시읽기", "정가"],
+        &[
+            Align::Left,
+            Align::Left,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+            Align::Right,
+        ],
+        &bucket_table,
+    ));
+    out.push('\n');
+
+    out.push_str("구독  ·  이 기간 정가 vs 월 요금\n");
+    let mut plans = Source::ADAPTERS.to_vec();
+    if !plans.contains(&Source::Grok) {
+        plans.push(Source::Grok);
+    }
+    for source in plans {
+        let monthly = subscription::sub_of(cfg, source);
+        let api = api_in_window(fx, source, win)?;
+        let be = break_even(api, monthly);
+        let used = match (be, api) {
+            (BreakEven::Missing, _) => "없음".to_string(),
+            (_, Some(v)) => render::money(v),
+            (_, None) => "없음".to_string(),
+        };
+        out.push_str(&format!(
+            "  {}  {:>8}  /  월 {:<8}  {}\n",
+            render::pad_name(source.vendor(), 12),
+            used,
+            render::money(monthly),
+            be.mark()
+        ));
+    }
+
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::subscription::{FixtureDay, FixtureLine};
+    use std::collections::HashMap;
+
+    fn day(date: &str, source: &str, model: &str, t: TokenBucket) -> FixtureDay {
+        let mut sources = HashMap::new();
+        sources.insert(
+            source.into(),
+            Some(crate::subscription::FixtureEntries::One(FixtureLine {
+                model: model.into(),
+                tokens: t,
+            })),
+        );
+        FixtureDay {
+            date: date.into(),
+            sources,
+        }
+    }
+
+    #[test]
+    fn hit_low_when_almost_no_cache() {
+        let t = TokenBucket::new(100_000, 0, 1_000, 0);
+        assert_eq!(cache_flag(t), CacheFlag::Low);
+        assert!(cache_cell(t).contains("↓"));
+    }
+
+    #[test]
+    fn hit_high_when_mostly_cache() {
+        let t = TokenBucket::new(10_000, 0, 90_000, 0);
+        assert_eq!(cache_flag(t), CacheFlag::High);
+    }
+
+    #[test]
+    fn write_only_flag() {
+        let t = TokenBucket::new(1_000, 0, 0, 50_000);
+        assert_eq!(cache_flag(t), CacheFlag::WriteOnly);
+    }
+
+    #[test]
+    fn breakeven_uses_full_month_price() {
+        assert_eq!(break_even(Some(12.0), 10.0), BreakEven::Yes);
+        assert_eq!(break_even(Some(9.0), 10.0), BreakEven::NotYet);
+        assert_eq!(break_even(None, 10.0), BreakEven::Missing);
+    }
+
+    #[test]
+    fn dashboard_leads_with_models_not_jargon() {
+        let fx = Fixture {
+            days: vec![day(
+                "2026-08-18",
+                "claude-code",
+                "claude-opus-4-6",
+                TokenBucket::new(1_000_000, 0, 4_000_000, 100_000),
+            )],
+        };
+        let text = render(&Config::bundled(), &fx, Period::Daily).unwrap();
+        assert!(text.contains("제조사별"));
+        assert!(text.contains("Anthropic"));
+        assert!(text.contains("모델별"));
+        assert!(text.contains("opus-4-6"));
+        assert!(text.contains("캐시읽기"));
+        assert!(text.contains("본전") || text.contains("아직"));
+        assert!(!text.contains("slice$"));
+        assert!(!text.contains("delta$"));
+        assert!(!text.contains("n/a"));
+        assert!(!text.contains("4-source"));
+    }
+
+    #[test]
+    fn monthly_window_is_the_calendar_month() {
+        let fx = Fixture {
+            days: vec![day(
+                "2026-08-18",
+                "claude-code",
+                "claude-opus-4-6",
+                TokenBucket::new(1_000, 0, 0, 0),
+            )],
+        };
+        let win = window_for(&fx, Period::Monthly).unwrap();
+        assert_eq!(win.start.iso(), "2026-08-01");
+        assert_eq!(win.end.iso(), "2026-08-31");
+        let text = render(&Config::bundled(), &fx, Period::Monthly).unwrap();
+        assert!(text.contains("1일 – 31일"));
+        assert!(text.contains("이번 달 주별"));
+        assert!(text.contains("08-01–08-02"));
+        assert!(text.contains("08-31") || text.contains("08-31–08-31"));
+    }
+}
