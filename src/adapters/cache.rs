@@ -136,12 +136,7 @@ fn cache_path(root: &Path, abs: &str, source: Source, version: u32) -> PathBuf {
         .join(format!("{}.json", fnv1a64_hex(abs)))
 }
 
-pub fn load_hit_in(
-    root: &Path,
-    path: &Path,
-    source: Source,
-    version: u32,
-) -> Option<CachedFile> {
+pub fn load_hit_in(root: &Path, path: &Path, source: Source, version: u32) -> Option<CachedFile> {
     let (abs, size, mtime_sec) = fingerprint(path)?;
     let raw = fs::read(cache_path(root, &abs, source, version)).ok()?;
     let cached: CachedFile = serde_json::from_slice(&raw).ok()?;

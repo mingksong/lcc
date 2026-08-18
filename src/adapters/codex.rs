@@ -140,7 +140,9 @@ fn parse_session_reader<R: BufRead>(reader: R, session: &mut SessionParse) {
         let total = info.get("total_token_usage").map(read_usage);
         let advanced = match total {
             None => true,
-            Some(now) => now.input != prev.input || now.cached != prev.cached || now.output != prev.output,
+            Some(now) => {
+                now.input != prev.input || now.cached != prev.cached || now.output != prev.output
+            }
         };
         let usage = if advanced {
             if let Some(last) = last {
@@ -169,7 +171,9 @@ fn parse_session_reader<R: BufRead>(reader: R, session: &mut SessionParse) {
         let Some(date) = ts.and_then(local_ymd_rfc3339) else {
             continue;
         };
-        session.raw_keys.push((usage.input, usage.cached, usage.output));
+        session
+            .raw_keys
+            .push((usage.input, usage.cached, usage.output));
         session.millis.push(ts.and_then(rfc3339_millis));
         session.events.push(RawUse {
             date,
@@ -256,11 +260,7 @@ fn replay_skip(session: &SessionParse, parents: &HashMap<String, Vec<(u64, u64, 
 }
 
 fn prefix_len(parent: &[(u64, u64, u64)], child: &[(u64, u64, u64)]) -> usize {
-    parent
-        .iter()
-        .zip(child)
-        .take_while(|(a, b)| a == b)
-        .count()
+    parent.iter().zip(child).take_while(|(a, b)| a == b).count()
 }
 
 fn burst_skip_len(millis: &[Option<i64>]) -> usize {
@@ -391,7 +391,12 @@ mod tests {
             date: "2026-08-01".into(),
             source: Source::Codex,
             model: "gpt-5.6-terra".into(),
-            tokens: TokenBucket::new(input.saturating_sub(cached.min(input)), output, cached.min(input), 0),
+            tokens: TokenBucket::new(
+                input.saturating_sub(cached.min(input)),
+                output,
+                cached.min(input),
+                0,
+            ),
             id: Some(ts.into()),
         }
     }
@@ -474,8 +479,7 @@ mod tests {
 fn read_usage(v: &Value) -> Totals {
     Totals {
         input: json_u64(v, "input_tokens"),
-        cached: json_u64(v, "cached_input_tokens")
-            .max(json_u64(v, "cache_read_input_tokens")),
+        cached: json_u64(v, "cached_input_tokens").max(json_u64(v, "cache_read_input_tokens")),
         output: json_u64(v, "output_tokens"),
     }
 }

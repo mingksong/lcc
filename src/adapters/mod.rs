@@ -5,6 +5,7 @@ mod cache;
 mod claude;
 mod codex;
 mod grok;
+mod ledger;
 mod opencode;
 pub mod probe;
 
@@ -113,15 +114,17 @@ pub(crate) fn dedup_by_id(raw: Vec<RawUse>) -> Vec<RawUse> {
         slot.cache_read = slot.cache_read.max(ev.tokens.cache_read);
         slot.cache_write = slot.cache_write.max(ev.tokens.cache_write);
     }
-    rest.extend(keyed.into_iter().map(|((date, source, model, id), tokens)| {
-        RawUse {
-            date,
-            source,
-            model,
-            tokens,
-            id: Some(id),
-        }
-    }));
+    rest.extend(
+        keyed
+            .into_iter()
+            .map(|((date, source, model, id), tokens)| RawUse {
+                date,
+                source,
+                model,
+                tokens,
+                id: Some(id),
+            }),
+    );
     rest
 }
 
@@ -164,13 +167,22 @@ pub fn load_live() -> anyhow::Result<Fixture> {
         }
     }
 
+    let (ev, ledger_days) = ledger::reconcile(ev);
     if ev.is_empty() {
         anyhow::bail!("로컬 기록이 없다. --fixture fixtures/month.json 으로 샘플을 볼 수 있다.");
     }
     note("집계 중…");
     let fx = to_fixture(ev);
-    note(&stats.format_line(start.elapsed()));
+    note(&format!(
+        "{} · 장부 {}일",
+        stats.format_line(start.elapsed()),
+        ledger_days
+    ));
     Ok(fx)
+}
+
+pub fn ledger_day_count() -> usize {
+    ledger::stored_day_count()
 }
 
 fn to_fixture(events: Vec<RawUse>) -> Fixture {
@@ -193,7 +205,10 @@ fn to_fixture(events: Vec<RawUse>) -> Fixture {
             let mut sources = std::collections::HashMap::new();
             let mut grouped: BTreeMap<Source, Vec<FixtureLine>> = BTreeMap::new();
             for (source, model, tokens) in rows {
-                grouped.entry(source).or_default().push(FixtureLine { model, tokens });
+                grouped
+                    .entry(source)
+                    .or_default()
+                    .push(FixtureLine { model, tokens });
             }
             for source in Source::LIVE {
                 match grouped.remove(&source) {

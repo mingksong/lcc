@@ -18,7 +18,8 @@ pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
         |p| {
             let conn = Connection::open_with_flags(
                 p,
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                    | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
             )
             .ok()?;
             let mut out = Vec::new();

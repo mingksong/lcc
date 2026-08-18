@@ -108,9 +108,10 @@ fn model_of(v: &Value) -> Option<String> {
 }
 
 fn timestamp_of(v: &Value) -> Option<&str> {
-    v.get("timestamp")
-        .and_then(|t| t.as_str())
-        .or_else(|| v.pointer("/data/message/timestamp").and_then(|t| t.as_str()))
+    v.get("timestamp").and_then(|t| t.as_str()).or_else(|| {
+        v.pointer("/data/message/timestamp")
+            .and_then(|t| t.as_str())
+    })
 }
 
 fn skip_non_assistant(v: &Value) -> bool {
@@ -118,7 +119,10 @@ fn skip_non_assistant(v: &Value) -> bool {
         .get("type")
         .and_then(|t| t.as_str())
         .or_else(|| v.pointer("/data/type").and_then(|t| t.as_str()));
-    matches!(typ, Some("user") | Some("progress") | Some("system") | Some("tool_result"))
+    matches!(
+        typ,
+        Some("user") | Some("progress") | Some("system") | Some("tool_result")
+    )
 }
 
 fn sidechain(v: &Value) -> bool {

@@ -90,6 +90,7 @@ fn main() -> Result<()> {
     if matches!(cli.command, Some(Commands::Doctor)) {
         let probes = lcc::adapters::probe::probe_all();
         print!("{}", lcc::adapters::probe::format_doctor(&probes));
+        print!("  장부 {}일\n", lcc::adapters::ledger_day_count());
         return Ok(());
     }
     let period = match cli.command {

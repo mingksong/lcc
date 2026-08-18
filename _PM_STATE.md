@@ -44,7 +44,8 @@
 - worker_done body는 서사였으나 리포트에 NOT_CHECKED 있음. 재발주 안 함.
 - W3-5 **PASS** (`task_b64e54f263f7`, 탭 닫음). `53_W3_5.md`. 기본 화면 불변. `--breakdown`만 `└─`. 테스트 82 ok.
 - W3-6·W3-7 **PASS** (`task_911c27f22fb6`, 탭 닫음). `54_W3_6.md`. `--compact`/폭<100 열 드롭. 비tty 플레인. 테스트 97 ok. **W3 닫힘.**
-- 다음 착수: W4-1 영속 일별 합계. 그다음 W4-2 Cursor → W5 refine.
+- W4-1 **PASS** (`task_4abb901aacde`, 탭 닫음). `60_W4_1.md`. 삭제된 날 유지, 남은 날은 라이브. 이중합산 테스트 잠금. 테스트 101 ok.
+- 다음 착수: W4-2 Cursor CSV. D16 쇼케이스 품질.
 - W5: 일/주/월 메뉴가 표·버킷까지 각자 맞게. 지금은 일간을 골라도 월간처럼 이어짐. **지금 구현 안 함.**
 
 ## 에이전트 명부
@@ -66,6 +67,7 @@
 | W3-4 | grok high | PASS · `52_W3_4.md` · 탭 닫음 |
 | W3-5 | grok high | PASS · `53_W3_5.md` · 탭 닫음 |
 | W3-6 | grok high | PASS · `54_W3_6.md` · 탭 닫음 |
+| W4-1 | grok high | PASS · `60_W4_1.md` · 탭 닫음 |
 
 배정 근거: D5+D14. 단순=medium, 고차원=high, 코드분석/RE=xhigh. 전부 grok-4.6.
 DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포에서 **적용하지 않음**.
@@ -101,6 +103,7 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 | D12 | 업스트림 GitHub 포크 안 함 | 사용자 DEV-1 선택 | 이 파일 |
 | D13 | 세션 단위만 백로그. 리서치 UX 나머지 전부 PLAN 승격 | 사용자 2026-08-18 | PLAN.md |
 | D15 | 일/주/월 **화면이 기간과 어긋남**은 지금 고치지 않음. W3 잔여+W4 다음 **W5 refine** | 사용자 2026-08-18: daily여도 monthly처럼 이어짐. refine 단계 | PLAN.md W5 |
+| D16 | 이 CLI는 Grok 쇼케이스. 숫자 틀림·이중합산·잘린 달러는 출시 불가. 겉만 번지르르하면 안 됨 | 사용자 2026-08-18: 잘 되면 Grok·xAI 홍보 | 이 대화 |
 
 ### OPEN
 
@@ -139,6 +142,6 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 
 ## 다음 할 일
 
-1. **지금** W4-1 영속 일별 합계 (원본 지워도 그달 앞이 0이 안 됨)
-2. W4-2 Cursor CSV → W4-3 workspace → W4-4 blocks → W4-5 watch → W4-6 본전 바
+1. **지금** W4-2 Cursor CSV (`CURSOR_CSV` / 사용자 파일)
+2. W4-3 workspace → W4-4 blocks → W4-5 watch → W4-6 본전 바
 3. **그다음 W5 refine** — 일/주/월 화면 (D15, 지금 구현 금지)

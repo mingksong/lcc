@@ -8,7 +8,9 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 use super::cache::{self, CachedFile, ScanStats};
-use super::{json_u64, local_ymd_millis, local_ymd_rfc3339, local_ymd_secs, walk_named_jsonl, RawUse};
+use super::{
+    json_u64, local_ymd_millis, local_ymd_rfc3339, local_ymd_secs, walk_named_jsonl, RawUse,
+};
 use crate::types::{Source, TokenBucket};
 
 pub fn scan(stats: &ScanStats) -> Vec<RawUse> {
@@ -181,4 +183,3 @@ mod tests {
         assert_eq!(sum(&out), (63191, 5877, 291456, 0));
     }
 }
-

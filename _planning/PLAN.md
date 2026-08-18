@@ -76,7 +76,7 @@
 
 | ID | 할 일 | 완료 |
 | --- | --- | --- |
-| W4-1 | 영속 집계 캐시 (`~/.cache/lcc/` 또는 XDG). 원본 삭제돼도 지난 날 합계 유지 | 30일 지난 Claude 로그를 지워도 그달 초 숫자가 남음 |
+| W4-1 | 영속 집계 캐시 (`~/.cache/lcc/` 또는 XDG). 원본 삭제돼도 지난 날 합계 유지 | **됨** `_planning/reports/60_W4_1.md` — 삭제된 날 input 유지, 남은 날은 라이브 |
 | W4-2 | Cursor: 공식 usage CSV sync (BRIEF 예외). 쿠키 금고 없이, 사용자가 준 파일/`CURSOR_CSV` 또는 최소 토큰 | 있으면 제조사 Cursor 행. 없으면 지금처럼 없음 |
 | W4-3 | `--group-by workspace` (Claude 프로젝트 슬러그 우선. 다른 소스는 있으면) | 레포별 한 표. 없으면 그 소스만 스킵 |
 | W4-4 | `lcc blocks` — Claude 5h 창 스냅샷(burn/남은 시간). 실시간 루프 없음 | 정적 표 한 장 |
