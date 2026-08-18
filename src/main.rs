@@ -42,6 +42,14 @@ struct Cli {
     #[arg(long, global = true, value_name = "NAME,NAME")]
     vendor: Option<String>,
 
+    /// 표 대신 JSON 한 객체. 진행은 기본 무음
+    #[arg(long, global = true)]
+    json: bool,
+
+    /// 스캔 진행을 stderr에. `--json`이어도 켬
+    #[arg(long, global = true)]
+    progress: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -60,6 +68,7 @@ enum Commands {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    lcc::adapters::set_progress(cli.progress || !cli.json);
     if matches!(cli.command, Some(Commands::Doctor)) {
         let probes = lcc::adapters::probe::probe_all();
         print!("{}", lcc::adapters::probe::format_doctor(&probes));
@@ -73,29 +82,25 @@ fn main() -> Result<()> {
     };
     let filter = filter_from_cli(&cli)?;
     let cfg = Config::load(cli.config.as_deref()).context("load config")?;
-    let header = if cli.fixture.is_none() {
+    let header = if cli.json || cli.fixture.is_some() {
+        None
+    } else {
         Some(lcc::adapters::probe::format_header(
             &lcc::adapters::probe::probe_all(),
         ))
-    } else {
-        None
     };
     let fx = if let Some(path) = cli.fixture.as_deref() {
         Fixture::load(path).with_context(|| format!("load fixture {}", path.display()))?
     } else {
         lcc::adapters::load_live().context("read local Claude/Codex/OpenCode/Grok logs")?
     };
-    print!(
-        "{}",
-        report::render_filtered(
-            &cfg,
-            &fx,
-            period,
-            header.as_deref(),
-            &filter,
-            Filter::today_local(),
-        )?
-    );
+    let today = Filter::today_local();
+    let out = if cli.json {
+        report::render_json(&cfg, &fx, period, &filter, today)?
+    } else {
+        report::render_filtered(&cfg, &fx, period, header.as_deref(), &filter, today)?
+    };
+    print!("{out}");
     Ok(())
 }
 

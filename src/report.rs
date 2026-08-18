@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
 use crate::dateutil::{Window, Ymd};
 use crate::pricing;
 use crate::render::{self, Align};
@@ -21,6 +23,14 @@ impl Period {
             Period::Daily => "일간",
             Period::Weekly => "주간",
             Period::Monthly => "월간",
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Period::Daily => "daily",
+            Period::Weekly => "weekly",
+            Period::Monthly => "monthly",
         }
     }
 }
@@ -634,14 +644,7 @@ pub fn render_filtered(
     out.push_str(" · 원장 없음\n\n");
 
     out.push_str("구독  ·  이 기간 정가 vs 월 요금\n");
-    let mut plans = Source::ADAPTERS.to_vec();
-    if !plans.contains(&Source::Grok) {
-        plans.push(Source::Grok);
-    }
-    if let Some(wanted) = wanted {
-        plans.retain(|s| wanted.contains(s));
-    }
-    for source in plans {
+    for source in subscription_plans(wanted) {
         let monthly = subscription::sub_of(cfg, source);
         let api = api_in_window(fx, source, win)?;
         let be = break_even(api, monthly);
@@ -660,6 +663,144 @@ pub fn render_filtered(
     }
 
     Ok(out)
+}
+
+#[derive(Serialize)]
+struct JsonMetrics {
+    input: u64,
+    output: u64,
+    cache_read: u64,
+    cache_write: u64,
+    hit: Option<f64>,
+    api_usd: f64,
+}
+
+impl JsonMetrics {
+    fn from_tokens(tokens: TokenBucket, api: f64) -> Self {
+        Self {
+            input: tokens.input,
+            output: tokens.output,
+            cache_read: tokens.cache_read,
+            cache_write: tokens.cache_write,
+            hit: tokens.cache_hit(),
+            api_usd: api,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct JsonVendor {
+    vendor: String,
+    #[serde(flatten)]
+    metrics: JsonMetrics,
+}
+
+#[derive(Serialize)]
+struct JsonModel {
+    model: String,
+    vendor: String,
+    #[serde(flatten)]
+    metrics: JsonMetrics,
+}
+
+#[derive(Serialize)]
+struct JsonBucket {
+    label: String,
+    vendor: Option<String>,
+    #[serde(flatten)]
+    metrics: JsonMetrics,
+}
+
+#[derive(Serialize)]
+struct JsonSub {
+    vendor: String,
+    api: Option<f64>,
+    slice: f64,
+    delta: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct JsonReport {
+    period: &'static str,
+    start: String,
+    end: String,
+    vendors: Vec<JsonVendor>,
+    models: Vec<JsonModel>,
+    buckets: Vec<JsonBucket>,
+    subscriptions: Vec<JsonSub>,
+}
+
+fn subscription_plans(wanted: Option<&[Source]>) -> Vec<Source> {
+    let mut plans = Source::ADAPTERS.to_vec();
+    if !plans.contains(&Source::Grok) {
+        plans.push(Source::Grok);
+    }
+    if let Some(wanted) = wanted {
+        plans.retain(|s| wanted.contains(s));
+    }
+    plans
+}
+
+/// Same rows as `render_filtered`, snake_case keys. One pretty object + newline.
+pub fn render_json(
+    cfg: &Config,
+    fx: &Fixture,
+    period: Period,
+    filter: &Filter,
+    today: Ymd,
+) -> anyhow::Result<String> {
+    let win = resolve_window(fx, period, filter, today)?;
+    let wanted = filter.wanted();
+    let vendors = source_rows_in(fx, win, wanted)?;
+    let models = model_rows_in(fx, win, wanted)?;
+    let buckets = bucket_rows_in(fx, period, win, wanted)?;
+    let period_days = win.days().len() as u32;
+    let mut subscriptions = Vec::new();
+    for source in subscription_plans(wanted) {
+        let monthly = subscription::sub_of(cfg, source);
+        let api = api_in_window(fx, source, win)?;
+        let slice = subscription::slice(monthly, period_days, days_in_month_of(win));
+        subscriptions.push(JsonSub {
+            vendor: source.vendor().to_string(),
+            api,
+            slice,
+            delta: subscription::delta(api, slice),
+        });
+    }
+    let report = JsonReport {
+        period: period.as_str(),
+        start: win.start.iso(),
+        end: win.end.iso(),
+        vendors: vendors
+            .into_iter()
+            .map(|(source, tokens, api)| JsonVendor {
+                vendor: source.vendor().to_string(),
+                metrics: JsonMetrics::from_tokens(tokens, api),
+            })
+            .collect(),
+        models: models
+            .into_iter()
+            .map(|row| JsonModel {
+                model: row.model,
+                vendor: row.source.vendor().to_string(),
+                metrics: JsonMetrics::from_tokens(row.tokens, row.api),
+            })
+            .collect(),
+        buckets: buckets
+            .into_iter()
+            .map(|row| JsonBucket {
+                label: row.label,
+                vendor: row.source.map(|s| s.vendor().to_string()),
+                metrics: JsonMetrics::from_tokens(row.tokens, row.api),
+            })
+            .collect(),
+        subscriptions,
+    };
+    Ok(serde_json::to_string_pretty(&report)? + "\n")
+}
+
+fn days_in_month_of(win: Window) -> u32 {
+    subscription::days_in_month(win.end.y, win.end.m)
 }
 
 #[cfg(test)]
@@ -890,5 +1031,98 @@ mod tests {
         assert_eq!(sub.lines().filter(|l| l.contains("  /  월 ")).count(), 1);
         // default window unchanged
         assert!(text.contains("2026-08  ·  1일 – 31일"));
+    }
+
+    fn json_monthly(filter: Filter, today: Ymd) -> serde_json::Value {
+        let text = render_json(
+            &Config::bundled(),
+            &month_fx(),
+            Period::Monthly,
+            &filter,
+            today,
+        )
+        .unwrap();
+        assert!(!text.contains("lcc:"), "stdout must not mix progress");
+        assert!(!text.contains("스캔"), "stdout must not mix scan lines");
+        assert!(!text.contains("제조사별"));
+        serde_json::from_str(&text).expect("monthly --json parses")
+    }
+
+    fn vendors_of(v: &serde_json::Value) -> Vec<&str> {
+        v["vendors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|r| r["vendor"].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn monthly_json_is_one_object_with_table_fields() {
+        let v = json_monthly(Filter::none(), today());
+        assert!(v.is_object());
+        assert_eq!(v["period"], "monthly");
+        assert_eq!(v["start"], "2026-08-01");
+        assert_eq!(v["end"], "2026-08-31");
+        for key in ["vendors", "models", "buckets", "subscriptions"] {
+            assert!(v[key].is_array(), "{key}");
+        }
+        let row = &v["vendors"][0];
+        for key in ["input", "output", "cache_read", "cache_write", "hit", "api_usd"] {
+            assert!(row.get(key).is_some(), "vendor.{key}");
+        }
+        let sub = &v["subscriptions"][0];
+        for key in ["api", "slice", "delta"] {
+            assert!(sub.get(key).is_some(), "sub.{key}");
+        }
+
+        let fx = month_fx();
+        let win = window_for(&fx, Period::Monthly).unwrap();
+        let built = source_rows_in(&fx, win, None).unwrap();
+        assert_eq!(v["vendors"].as_array().unwrap().len(), built.len());
+        assert_eq!(v["vendors"][0]["input"], built[0].1.input);
+        assert_eq!(v["vendors"][0]["output"], built[0].1.output);
+        assert_eq!(v["vendors"][0]["cache_read"], built[0].1.cache_read);
+        assert_eq!(v["vendors"][0]["cache_write"], built[0].1.cache_write);
+        assert_eq!(v["vendors"][0]["api_usd"], built[0].2);
+    }
+
+    #[test]
+    fn monthly_json_source_anthropic_hides_openai_xai() {
+        let filter = Filter {
+            sources: Some(vec![Source::ClaudeCode]),
+            ..Filter::none()
+        };
+        let v = json_monthly(filter, today());
+        let names = vendors_of(&v);
+        assert_eq!(names, vec!["Anthropic"]);
+        for row in v["models"].as_array().unwrap() {
+            assert_eq!(row["vendor"], "Anthropic");
+        }
+        for row in v["buckets"].as_array().unwrap() {
+            if let Some(vendor) = row["vendor"].as_str() {
+                assert_eq!(vendor, "Anthropic");
+            }
+        }
+        let subs = v["subscriptions"].as_array().unwrap();
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0]["vendor"], "Anthropic");
+        let blob = v.to_string();
+        assert!(!blob.contains("OpenAI"));
+        assert!(!blob.contains("xAI"));
+    }
+
+    #[test]
+    fn monthly_json_last_7d_window_is_seven_days() {
+        let filter = Filter {
+            last_days: Some(7),
+            ..Filter::none()
+        };
+        let v = json_monthly(filter, today());
+        assert_eq!(v["start"], "2026-08-12");
+        assert_eq!(v["end"], "2026-08-18");
+        let start = Ymd::parse(v["start"].as_str().unwrap()).unwrap();
+        let end = Ymd::parse(v["end"].as_str().unwrap()).unwrap();
+        assert_eq!(Window { start, end }.days().len(), 7);
     }
 }

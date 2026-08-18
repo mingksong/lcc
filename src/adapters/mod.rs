@@ -9,9 +9,17 @@ mod opencode;
 pub mod probe;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+
+/// stderr 진행. `--json`이면 기본 끔, `--progress`면 다시 켬.
+static SHOW_PROGRESS: AtomicBool = AtomicBool::new(true);
+
+pub fn set_progress(on: bool) {
+    SHOW_PROGRESS.store(on, Ordering::Relaxed);
+}
 
 use crate::subscription::{Fixture, FixtureDay, FixtureEntries, FixtureLine};
 use crate::types::{Source, TokenBucket};
@@ -55,6 +63,9 @@ pub(crate) fn dedup_by_id(raw: Vec<RawUse>) -> Vec<RawUse> {
 }
 
 pub(crate) fn note(msg: &str) {
+    if !SHOW_PROGRESS.load(Ordering::Relaxed) {
+        return;
+    }
     use std::io::Write;
     let mut err = std::io::stderr();
     let _ = writeln!(err, "lcc: {msg}");
