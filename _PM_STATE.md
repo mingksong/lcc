@@ -42,7 +42,8 @@
 - W3-3·W2-3 **PASS** (`task_6792d54ccf5c`, 탭 닫음). `51_W3_3.md`. `--json` 한 객체, stdout 무음. `cargo test` 62 ok.
 - W3-4 **PASS** (`task_8c72808578f2`, 탭 닫음). `52_W3_4.md`. `--timezone Asia/Seoul` 제목+JSON. UTC 23:30→서울 다음날. parser v2. `cargo test` 72 ok.
 - worker_done body는 서사였으나 리포트에 NOT_CHECKED 있음. 재발주 안 함.
-- 다음 착수: W3-5 `--breakdown`. D14: Grok만.
+- 다음 착수: W3-5 `--breakdown` (진행 중). 그다음 W3-6·7 → W4 → **W5 refine**.
+- W5: 일/주/월 메뉴가 표·버킷까지 각자 맞게. 지금은 일간을 골라도 월간처럼 이어짐. **지금 구현 안 함.**
 
 ## 에이전트 명부
 
@@ -61,8 +62,7 @@
 | W3-1 | grok high | PASS · `50_W3_1.md` · 탭 닫음 |
 | W3-3 | grok high | PASS · `51_W3_3.md` · 탭 닫음 |
 | W3-4 | grok high | PASS · `52_W3_4.md` · 탭 닫음 |
-| W3-5 | grok high | 발주 · ORDER 53 |
-| W3-4 | grok high | PASS · `52_W3_4.md` · 탭 닫음 |
+| W3-5 | grok high | 진행 · `task_b64e54f263f7` / `ctx_ad6ad9bae114` / `term_852127b6-73b4-42ee-a08f-fafca321b115` |
 
 배정 근거: D5+D14. 단순=medium, 고차원=high, 코드분석/RE=xhigh. 전부 grok-4.6.
 DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포에서 **적용하지 않음**.
@@ -97,6 +97,7 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 | D11 | Cursor v1 = tokscale식 API→CSV sync. 로컬-only의 유일한 예외 | 사용자 확정 | BRIEF |
 | D12 | 업스트림 GitHub 포크 안 함 | 사용자 DEV-1 선택 | 이 파일 |
 | D13 | 세션 단위만 백로그. 리서치 UX 나머지 전부 PLAN 승격 | 사용자 2026-08-18 | PLAN.md |
+| D15 | 일/주/월 **화면이 기간과 어긋남**은 지금 고치지 않음. W3 잔여+W4 다음 **W5 refine** | 사용자 2026-08-18: daily여도 monthly처럼 이어짐. refine 단계 | PLAN.md W5 |
 
 ### OPEN
 
@@ -135,6 +136,7 @@ DEFAULT-ASSIGNMENT의 교차 하네스·“grok 자식 금지”는 이 레포�
 
 ## 다음 할 일
 
-1. **지금** W3-5 `--breakdown`
+1. **지금** W3-5 `--breakdown` (워커 진행)
 2. W3-6·W3-7 폭/플레인
 3. W4 영속/Cursor/blocks/본전바
+4. **그다음 W5 refine** — 일/주/월이 표·버킷까지 각자 맞게 (D15, 지금 구현 금지)
